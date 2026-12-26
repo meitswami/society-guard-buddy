@@ -186,7 +186,7 @@ Deno.serve(async (req) => {
         : 'https://api-preprod.phonepe.com/apis/pg-sandbox/checkout/v2/pay'
 
     const token = await getPhonePeAccessToken()
-    const redirectUrl = `${frontendBase.replace(/\\/$/, '')}/#/society-signup/status?signupId=${signup.id}&token=${client_token}`
+    const redirectUrl = `${frontendBase.replace(/\/$/, '')}/society-signup/status?signupId=${signup.id}&token=${client_token}`
 
     const payload = {
       merchantOrderId,
