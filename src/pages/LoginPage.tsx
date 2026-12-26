@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useStore } from '@/store/useStore';
 import { supabase } from '@/integrations/supabase/client';
+import { loginErrorKey, loginGuard } from '@/lib/appLogin';
 import { Shield, Eye, EyeOff, Fingerprint, Phone } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageToggle from '@/components/LanguageToggle';
@@ -75,7 +76,6 @@ const LoginPage = ({ societyId, onSwitchToResident }: Props) => {
     const success = await establishGuardSession({
       guard_id: guard.guard_id,
       name: guard.name,
-      password: guard.password,
     });
     setLoading(false);
     if (success) {
@@ -95,16 +95,11 @@ const LoginPage = ({ societyId, onSwitchToResident }: Props) => {
     if (!withinFence) { setLoading(false); return; }
     setError('');
 
-    const { data: guardData } = await supabase
-      .from('guards')
-      .select('*')
-      .eq('guard_id', guardId.toUpperCase())
-      .eq('password', password)
-      .eq('society_id', societyId)
-      .maybeSingle();
+    const result = await loginGuard(societyId, guardId, password);
+    const guardData = result.row;
     if (!guardData) {
       auditLoginFailed('guard', guardId.toUpperCase());
-      setError(t('login.invalidCredentials'));
+      setError(t(loginErrorKey(result.status)));
       setLoading(false);
       return;
     }
@@ -112,7 +107,7 @@ const LoginPage = ({ societyId, onSwitchToResident }: Props) => {
     setSocietyId(societyId);
     await loadGuards();
 
-    const success = await login(guardData.guard_id, guardData.password);
+    const success = await login(guardData.guard_id);
     setLoading(false);
     if (success) {
       completeLoginSession({ userType: 'guard', userId: guardData.guard_id, userName: guardData.name, societyId });
@@ -137,7 +132,7 @@ const LoginPage = ({ societyId, onSwitchToResident }: Props) => {
     const withinFence = await checkGeofence();
     if (!withinFence) { setLoading(false); return; }
     setError('');
-    const success = await login(data.guard_id, data.password);
+    const success = await login(data.guard_id);
     setLoading(false);
     if (success) {
       auditBiometricLogin('guard', data.id, data.name);

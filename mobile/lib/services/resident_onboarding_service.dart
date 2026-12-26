@@ -220,11 +220,12 @@ class ResidentOnboardingService {
 
     Map<String, dynamic>? flatMate;
     try {
-      flatMate = await _db.from('resident_users').select('password').eq('flat_id', flatId).limit(1).maybeSingle();
+      flatMate = await _db.from('resident_users').select('id').eq('flat_id', flatId).limit(1).maybeSingle();
     } on PostgrestException {
       flatMate = null;
     }
-    final password = (flatMate?['password'] as String?) ?? generateWebFlatPassword();
+    // A blank password makes the database reuse the flat's shared one.
+    final password = flatMate != null ? '' : generateWebFlatPassword();
 
     try {
       final ins = await _db

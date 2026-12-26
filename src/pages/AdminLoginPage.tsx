@@ -4,6 +4,7 @@ import ThemeToggle from '@/components/ThemeToggle';
 import LanguageToggle from '@/components/LanguageToggle';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
+import { loginAdmin, loginErrorKey } from '@/lib/appLogin';
 import { useStore } from '@/store/useStore';
 import { useBiometric } from '@/hooks/useBiometric';
 import { auditLoginFailed, auditBiometricLogin } from '@/lib/auditLogger';
@@ -44,13 +45,8 @@ const AdminLoginPage = ({ societyId, onLogin, onBack }: Props) => {
     setError('');
     if (!adminId || !password) { setError(t('login.enterBoth')); return; }
     setLoading(true);
-    const { data } = await supabase
-      .from('admins')
-      .select('*, society_roles(permissions, slug, role_name)')
-      .eq('admin_id', adminId.toUpperCase())
-      .eq('password', password)
-      .eq('society_id', societyId)
-      .maybeSingle();
+    const result = await loginAdmin(societyId, adminId, password);
+    const data = result.row;
     setLoading(false);
     if (data) {
       setSocietyId(societyId);
@@ -64,7 +60,7 @@ const AdminLoginPage = ({ societyId, onLogin, onBack }: Props) => {
       });
     } else {
       auditLoginFailed('admin', adminId.toUpperCase());
-      setError(t('login.invalidCredentials'));
+      setError(t(loginErrorKey(result.status)));
     }
   };
 

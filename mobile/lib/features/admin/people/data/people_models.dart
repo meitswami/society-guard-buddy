@@ -18,7 +18,6 @@ class ResidentLogin {
     required this.phone,
     required this.flatId,
     required this.flatNumber,
-    required this.password,
     this.mustChangePassword = false,
     this.whatsappPhone,
     this.email,
@@ -29,7 +28,6 @@ class ResidentLogin {
   final String phone;
   final String flatId;
   final String flatNumber;
-  final String password;
   final bool mustChangePassword;
   final String? whatsappPhone;
   final String? email;
@@ -40,7 +38,6 @@ class ResidentLogin {
         phone: '${r['phone'] ?? ''}',
         flatId: '${r['flat_id']}',
         flatNumber: '${r['flat_number'] ?? ''}',
-        password: '${r['password'] ?? ''}',
         mustChangePassword: r['must_change_password'] == true,
         whatsappPhone: _s(r['whatsapp_phone']),
         email: _s(r['email']),
@@ -137,7 +134,6 @@ class GuardRow {
     required this.id,
     required this.guardId,
     required this.name,
-    required this.password,
     required this.authMode,
     required this.policeVerification,
     this.policeVerificationDate,
@@ -149,7 +145,6 @@ class GuardRow {
   final String id;
   final String guardId;
   final String name;
-  final String password;
   final String authMode;
   final String policeVerification;
   final String? policeVerificationDate;
@@ -161,7 +156,6 @@ class GuardRow {
         id: '${g['id']}',
         guardId: '${g['guard_id'] ?? ''}',
         name: '${g['name'] ?? ''}',
-        password: '${g['password'] ?? ''}',
         authMode: _s(g['auth_mode']) ?? 'password',
         policeVerification: _s(g['police_verification']) ?? 'pending',
         policeVerificationDate: _s(g['police_verification_date']),

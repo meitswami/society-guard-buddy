@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Crown, Eye, EyeOff, Fingerprint, Loader2, Shield } from 'lucide-react';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
-import type { Database } from '@/integrations/supabase/types';
+import { loginErrorKey, loginSuperadmin, verifySuperadminTotp, type SuperadminLoginRow } from '@/lib/appLogin';
 import { useBiometric } from '@/hooks/useBiometric';
 import { auditLoginSuccess, auditLoginFailed } from '@/lib/auditLogger';
 import {
@@ -14,7 +14,7 @@ import {
 
 export type SuperadminProfile = { id: string; name: string; username: string };
 
-type SuperAdminRow = Database['public']['Tables']['super_admins']['Row'];
+type SuperAdminRow = SuperadminLoginRow;
 
 type Step =
   | 'password'
@@ -89,39 +89,14 @@ const SuperadminLoginForm = ({ onLogin, onBack, variant = 'full' }: Props) => {
     }
     setLoading(true);
     const u = username.trim().toUpperCase();
-    // Match by username only; compare password in-app so special characters (e.g. #) are not
-    // sent inside PostgREST filter URLs, and credentials do not appear in query strings.
-    const { data, error: qErr } = await supabase
-      .from('super_admins')
-      .select('*')
-      .eq('username', u)
-      .maybeSingle();
+    const result = await loginSuperadmin(u, password);
     setLoading(false);
-    if (qErr) {
-      console.error('[superadmin login] Supabase query error', qErr);
-      auditLoginFailed('superadmin', u, qErr.code ?? qErr.message);
-      const msg = (qErr.message ?? '').toLowerCase();
-      const looksLikeNetwork =
-        msg.includes('failed to fetch') ||
-        msg.includes('network') ||
-        msg.includes('load failed') ||
-        msg.includes('err_network');
-      setError(looksLikeNetwork ? t('login.connectionProblem') : t('login.invalidCredentials'));
+    if (result.status !== 'ok') {
+      auditLoginFailed('superadmin', u, result.message);
+      setError(t(loginErrorKey(result.status)));
       return;
     }
-    if (!data) {
-      auditLoginFailed('superadmin', u);
-      setError(t('login.invalidCredentials'));
-      return;
-    }
-    const stored = (data.password ?? '').trim();
-    const typed = password.trim();
-    if (stored !== typed) {
-      auditLoginFailed('superadmin', u);
-      setError(t('login.invalidCredentials'));
-      return;
-    }
-    afterPasswordOk(data, false);
+    afterPasswordOk(result.row, false);
   };
 
   const handleBiometricLogin = async () => {
@@ -147,8 +122,12 @@ const SuperadminLoginForm = ({ onLogin, onBack, variant = 'full' }: Props) => {
   const handleTotpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!pendingRow?.totp_secret || !verifyTotpCode(pendingRow.totp_secret, totpCode)) {
-      setError(t('superadmin.invalidAuthenticatorCode'));
+    if (!pendingRow) return;
+    setLoading(true);
+    const status = await verifySuperadminTotp(pendingRow.id, totpCode);
+    setLoading(false);
+    if (status !== 'ok') {
+      setError(t(status === 'invalid' ? 'superadmin.invalidAuthenticatorCode' : loginErrorKey(status)));
       return;
     }
     const method = cameFromBiometric ? 'biometric_totp' : 'password_totp';
@@ -172,7 +151,7 @@ const SuperadminLoginForm = ({ onLogin, onBack, variant = 'full' }: Props) => {
       setError(t('superadmin.couldNotSaveMfa'));
       return;
     }
-    const next: SuperAdminRow = { ...pendingRow, totp_secret: setupSecret, totp_enabled: true };
+    const next: SuperAdminRow = { ...pendingRow, totp_secret: 'configured', totp_enabled: true };
     setPendingRow(next);
     setRecoveryEmailInput(next.recovery_email?.trim() ?? '');
     setStep('setup-recovery');
@@ -197,7 +176,7 @@ const SuperadminLoginForm = ({ onLogin, onBack, variant = 'full' }: Props) => {
       setError(t('superadmin.couldNotSaveRecovery'));
       return;
     }
-    finishLogin({ ...pendingRow, recovery_email: email }, 'mfa_enrollment');
+    finishLogin(pendingRow, 'mfa_enrollment');
   };
 
   const handleSendRecovery = async (e: React.FormEvent) => {

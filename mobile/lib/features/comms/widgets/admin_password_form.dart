@@ -56,14 +56,13 @@ class _AdminPasswordFormState extends State<AdminPasswordForm> {
     }
     setState(() => _loading = true);
     try {
-      final ok = await _repo.currentPasswordMatches(widget.adminId, current);
+      final ok = await _repo.changeAdminPassword(widget.adminId, current, next);
       if (!mounted) return;
       if (!ok) {
         AppFeedback.toast(context, context.t('admin.currentPasswordWrong'),
             tone: BadgeTone.alert);
         return;
       }
-      await _repo.setAdminPassword(widget.adminId, next);
       // Web: auditPasswordChange('admin', adminId, 'admin').
       await auditPasswordChange(
           societyId: widget.societyId,

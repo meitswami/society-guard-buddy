@@ -124,7 +124,7 @@ flowchart LR
 
 ## Security caveats (V2)
 
-1. **RLS:** Many policies are permissive (`USING (true)`). Society isolation relies on client-side `society_id` filters.
+1. **RLS:** Many policies are permissive (`USING (true)`). Society isolation relies on client-side `society_id` filters. Password checks run in the database, see [LOGIN-SECURITY.md](./LOGIN-SECURITY.md).
 2. **RBAC:** Tab-level UI gates; not all CRUD actions have separate permission checks.
 3. **Audit logs:** Security events logged; finance mutations largely not in `audit_logs`.
 4. **Recommended V2.1:** Society-scoped RLS policies, finance change log, action-level permissions.

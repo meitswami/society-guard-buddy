@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { useStore } from '@/store/useStore';
-import { Plus, Trash2, Edit2, Search, Users, ChevronDown, ChevronUp, Car, Phone, Star, UserPlus, Key, Eye, EyeOff, RefreshCw, Camera, FileDown, X } from 'lucide-react';
+import { Plus, Trash2, Edit2, Search, Users, ChevronDown, ChevronUp, Car, Phone, Star, UserPlus, Key, RefreshCw, Camera, FileDown, X } from 'lucide-react';
 import { confirmAction, showSuccess } from '@/lib/swal';
 import { toast } from 'sonner';
 import { generateFlatPassword } from '@/lib/passwordGenerator';
@@ -78,7 +78,7 @@ type ViewTab = 'flats' | 'addFlat';
 type FlatDetailView = 'manage' | '360';
 
 interface ResidentUser {
-  id: string; name: string; phone: string; flat_id: string; flat_number: string; password: string;
+  id: string; name: string; phone: string; flat_id: string; flat_number: string;
 }
 
 interface AdminResidentManagerProps {
@@ -115,7 +115,6 @@ const AdminResidentManager = ({
   const [flatDetailView, setFlatDetailView] = useState<FlatDetailView>('manage');
   const [viewTab, setViewTab] = useState<ViewTab>('flats');
   const [residentUsers, setResidentUsers] = useState<ResidentUser[]>([]);
-  const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
 
   // Add flat form
   const [flatForm, setFlatForm] = useState({ flat_number: '', floor: '', wing: 'A', owner_name: '', owner_phone: '', intercom: '' });
@@ -230,10 +229,6 @@ const AdminResidentManager = ({
     if (g === 'owner' || g === 'tenant') return g;
     return String(m.relation || '').trim().toLowerCase() === 'tenant' ? 'tenant' : 'owner';
   };
-  const getFlatPassword = (flatId: string) => {
-    const users = getResidentUsersForFlat(flatId);
-    return users.length > 0 ? users[0].password : null;
-  };
 
   // === ADD FLAT ===
   const saveFlat = async () => {
@@ -313,11 +308,12 @@ const AdminResidentManager = ({
     if (membersWithPhone.length === 0) return;
 
     // Get existing resident_users for this flat
-    const { data: existingUsers } = await supabase.from('resident_users').select('*').eq('flat_id', flatId);
+    const { data: existingUsers } = await supabase.from('resident_users').select('phone').eq('flat_id', flatId);
     const existingPhones = new Set((existingUsers || []).map((u: any) => u.phone));
 
-    // Determine flat password - reuse existing or generate new
-    let flatPassword = (existingUsers && existingUsers.length > 0) ? existingUsers[0].password : generateFlatPassword();
+    // A blank password makes the database reuse the flat's shared one.
+    const isFirstLogin = !existingUsers?.length;
+    const flatPassword = isFirstLogin ? generateFlatPassword() : '';
 
     // Create accounts for members with phone who don't have one yet
     const newUsers = membersWithPhone
@@ -333,7 +329,8 @@ const AdminResidentManager = ({
 
     if (newUsers.length > 0) {
       await supabase.from('resident_users').insert(newUsers);
-      toast.success(`${newUsers.length} resident login(s) created`);
+      if (isFirstLogin) showSuccess('Resident login created', `Flat password: ${flatPassword}. Note it now, it cannot be shown again.`);
+      else toast.success(`${newUsers.length} resident login(s) created`);
       loadResidentUsers();
     }
   };
@@ -772,10 +769,6 @@ const AdminResidentManager = ({
     });
   };
 
-  const togglePasswordVisibility = (flatId: string) => {
-    setShowPasswords(prev => ({ ...prev, [flatId]: !prev[flatId] }));
-  };
-
   return (
     <div className="page-container">
       <div className="flex flex-col gap-3 mb-4">
@@ -926,7 +919,6 @@ const AdminResidentManager = ({
             const flatVehicles = getVehiclesForFlat(flat.flatNumber);
             const primary = flatMembers.find(m => m.isPrimary);
             const flatLogins = getResidentUsersForFlat(flat.id);
-            const flatPass = getFlatPassword(flat.id);
             const nameHits = matchingMembersForFlat(flat.id);
 
             return (
@@ -1091,9 +1083,6 @@ const AdminResidentManager = ({
                             <p className="text-[10px] uppercase tracking-wider text-primary font-medium">Login Credentials</p>
                           </div>
                           <div className="flex items-center gap-1">
-                            <button onClick={() => togglePasswordVisibility(flat.id)} className="p-1 text-muted-foreground hover:text-primary" title="Show/Hide Password">
-                              {showPasswords[flat.id] ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                            </button>
                             <button onClick={() => resetFlatPassword(flat.id)} className="p-1 text-muted-foreground hover:text-primary" title="Reset Password">
                               <RefreshCw className="w-3 h-3" />
                             </button>
@@ -1101,7 +1090,7 @@ const AdminResidentManager = ({
                         </div>
                         <p className="text-[10px] text-muted-foreground mb-1">
                           Password (shared): <span className="font-mono font-medium text-foreground">
-                            {showPasswords[flat.id] ? flatPass : '••••••••'}
+                            ••••••••
                           </span>
                         </p>
                         <div className="space-y-0.5">

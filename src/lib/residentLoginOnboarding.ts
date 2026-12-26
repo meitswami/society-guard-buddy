@@ -93,8 +93,9 @@ async function ensureResidentUserRow(
       flatNumber: existing.flat_number,
     };
   }
-  const { data: flatMate } = await supabase.from('resident_users').select('password').eq('flat_id', flatId).limit(1).maybeSingle();
-  const password = flatMate?.password ?? generateFlatPassword();
+  const { data: flatMate } = await supabase.from('resident_users').select('id').eq('flat_id', flatId).limit(1).maybeSingle();
+  // A blank password makes the database reuse the flat's shared one.
+  const password = flatMate ? '' : generateFlatPassword();
   const { data: ins, error } = await supabase
     .from('resident_users')
     .insert({

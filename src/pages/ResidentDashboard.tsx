@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { changePassword } from '@/lib/appLogin';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { Home, Bell, KeyRound, LogOut, Check, X, Clock, Plus, Copy, Calendar, Vote, IndianRupee, User, Eye, EyeOff, Lock, Car, Users, Trash2, Edit2, Camera, BookUser, Sparkles, MessageSquare, ScrollText, Landmark, FolderLock } from 'lucide-react';
 import { format } from 'date-fns';
@@ -575,9 +576,7 @@ const ResidentDashboard = ({ resident, onLogout }: Props) => {
     if (newPass !== confirmPass) { toast.error('Passwords do not match'); return; }
     if (newPass.length < 4) { toast.error('Password must be at least 4 characters'); return; }
     setPassLoading(true);
-    const { data: user } = await supabase.from('resident_users').select('id').eq('id', resident.id).eq('password', currentPass).single();
-    if (!user) { toast.error('Current password is wrong'); setPassLoading(false); return; }
-    await supabase.from('resident_users').update({ password: newPass, must_change_password: false }).eq('flat_id', resident.flatId);
+    if (!(await changePassword('resident', resident.id, currentPass, newPass))) { toast.error('Current password is wrong'); setPassLoading(false); return; }
     toast.success('Password changed for all flatmates');
     setCurrentPass(''); setNewPass(''); setConfirmPass('');
     setPassLoading(false);
@@ -892,10 +891,9 @@ const ResidentDashboard = ({ resident, onLogout }: Props) => {
       if (!restricted && memberForm.phone) {
         const { data: existing } = await supabase.from('resident_users').select('id').eq('phone', memberForm.phone).maybeSingle();
         if (!existing) {
-          const { data: flatmate } = await supabase.from('resident_users').select('password').eq('flat_id', resident.flatId).limit(1).maybeSingle();
-          const pw = flatmate?.password || 'Welcome123!';
+          // A blank password makes the database reuse the flat's shared one.
           await supabase.from('resident_users').insert({
-            phone: memberForm.phone, name: memberForm.name, password: pw,
+            phone: memberForm.phone, name: memberForm.name, password: '',
             flat_id: resident.flatId, flat_number: resident.flatNumber,
           });
         }

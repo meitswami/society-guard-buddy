@@ -48,11 +48,15 @@ class MemberSaveResult {
   const MemberSaveResult(
       {required this.memberId,
       required this.loginsCreated,
-      required this.updated});
+      required this.updated,
+      this.newFlatPassword});
 
   final String memberId;
   final int loginsCreated;
   final bool updated;
+
+  /// Password generated for the flat's first login. It can only be shown now.
+  final String? newFlatPassword;
 }
 
 class MemberSaveException implements Exception {
@@ -312,11 +316,15 @@ class ResidentsService {
     }
 
     var created = 0;
+    String? newFlatPassword;
     if (allowsResidentLogin(form.relation) && form.phone.isNotEmpty) {
-      created = await syncResidentUsersForFlat(flatId, flat.flatNumber);
+      (:created, :newFlatPassword) =
+          await syncResidentUsersForFlat(flatId, flat.flatNumber);
     }
     return MemberSaveResult(
-        memberId: memberId, loginsCreated: created, updated: editing != null);
+        memberId: memberId, loginsCreated: created,
+        updated: editing != null,
+        newFlatPassword: newFlatPassword);
   }
 
   Future<void> _syncStaffVehicleRow({
@@ -348,12 +356,13 @@ class ResidentsService {
   }
 
   /// Web `syncResidentUsersForFlat`: create logins for household members with a phone.
-  /// Returns how many logins were created.
-  Future<int> syncResidentUsersForFlat(String flatId, String flatNumber) async {
+  /// Returns how many logins were created, and the password when it is a new one.
+  Future<({int created, String? newFlatPassword})> syncResidentUsersForFlat(
+      String flatId, String flatNumber) async {
     final latest =
         rowsOf(await db.from('members').select('*').eq('flat_id', flatId));
     final existing = rowsOf(
-        await db.from('resident_users').select('*').eq('flat_id', flatId));
+        await db.from('resident_users').select('phone').eq('flat_id', flatId));
     final rows = planNewResidentLogins(
       latestMembers: latest,
       existingUsers: existing,
@@ -361,9 +370,13 @@ class ResidentsService {
       flatNumber: flatNumber,
       newPassword: generateFlatPassword,
     );
-    if (rows.isEmpty) return 0;
+    if (rows.isEmpty) return (created: 0, newFlatPassword: null);
     await db.from('resident_users').insert(rows);
-    return rows.length;
+    return (
+      created: rows.length,
+      newFlatPassword:
+          existing.isEmpty ? '${rows.first['password']}' : null,
+    );
   }
 
   /// Web `propagateMemberPhoto` (`src/lib/memberPhotos.ts`): keep active committee roster photos in sync.

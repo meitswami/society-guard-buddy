@@ -229,9 +229,8 @@ List<Map<String, dynamic>> planNewResidentLogins({
   }).toList();
   if (withPhone.isEmpty) return const [];
   final existingPhones = existingUsers.map((u) => '${u['phone']}').toSet();
-  final password = existingUsers.isNotEmpty
-      ? '${existingUsers.first['password']}'
-      : newPassword();
+  // A blank password makes the database reuse the flat's shared one.
+  final password = existingUsers.isNotEmpty ? '' : newPassword();
   return [
     for (final m in withPhone)
       if (!existingPhones.contains('${m['phone']}'))

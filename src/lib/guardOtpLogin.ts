@@ -5,7 +5,6 @@ export type GuardRow = {
   id: string;
   guard_id: string;
   name: string;
-  password: string;
   phone: string | null;
   auth_mode: string | null;
   society_id: string | null;

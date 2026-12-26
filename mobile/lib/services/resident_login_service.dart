@@ -20,7 +20,6 @@ class GuardLoginRow {
     required this.id,
     required this.guardId,
     required this.name,
-    required this.password,
     this.phone,
     this.authMode,
     this.societyId,
@@ -29,7 +28,6 @@ class GuardLoginRow {
   final String id;
   final String guardId;
   final String name;
-  final String password;
   final String? phone;
   final String? authMode;
   final String? societyId;
@@ -38,13 +36,12 @@ class GuardLoginRow {
         id: r['id'] as String,
         guardId: r['guard_id'] as String,
         name: (r['name'] as String?) ?? '',
-        password: (r['password'] as String?) ?? '',
         phone: r['phone'] as String?,
         authMode: r['auth_mode'] as String?,
         societyId: r['society_id'] as String?,
       );
 
-  GuardSession toSession() => GuardSession(guardId: guardId, name: name, password: password);
+  GuardSession toSession() => GuardSession(guardId: guardId, name: name);
 }
 
 enum GuardOtpFailureReason { notFound, passwordMode, noPhone }

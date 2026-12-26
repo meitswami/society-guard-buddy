@@ -46,7 +46,7 @@ final _resident = SessionResident(
 final _guard = SessionGuard(
   societyId: _societyId,
   societyName: 'Test Society',
-  guard: const GuardSession(guardId: 'G1', name: 'Test Guard', password: 'x'),
+  guard: const GuardSession(guardId: 'G1', name: 'Test Guard'),
   shiftId: FakeSupabaseBackend.uuid(1),
 );
 

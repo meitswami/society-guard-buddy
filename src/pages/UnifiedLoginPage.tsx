@@ -6,6 +6,7 @@ import ThemeToggle from '@/components/ThemeToggle';
 import LanguageToggle from '@/components/LanguageToggle';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
+import { loginAdmin, loginErrorKey, loginGuard, loginResident } from '@/lib/appLogin';
 import { useStore } from '@/store/useStore';
 import { useBiometric } from '@/hooks/useBiometric';
 import { auditLoginFailed } from '@/lib/auditLogger';
@@ -173,7 +174,6 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
       const success = await establishGuardSession({
         guard_id: guard.guard_id,
         name: guard.name,
-        password: guard.password,
       });
       if (success) {
         completeLoginSession({
@@ -306,13 +306,8 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
     const id = loginRole === 'resident' ? normalizeLoginPhone(idRaw) : idRaw;
 
     if (loginRole === 'admin') {
-      const { data: admin } = await supabase
-        .from('admins')
-        .select('*, society_roles(permissions, slug, role_name)')
-        .eq('admin_id', idRaw.toUpperCase())
-        .eq('password', password)
-        .eq('society_id', selectedSocietyId)
-        .maybeSingle();
+      const result = await loginAdmin(selectedSocietyId, idRaw, password);
+      const admin = result.row;
       if (admin) {
         setSocietyId(selectedSocietyId);
         setLoading(false);
@@ -332,19 +327,14 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
         return;
       }
       auditLoginFailed('admin', idRaw);
-      setError(t('login.invalidCredentials'));
+      setError(t(loginErrorKey(result.status)));
       setLoading(false);
       return;
     }
 
     if (loginRole === 'guard') {
-      const { data: guard } = await supabase
-        .from('guards')
-        .select('*')
-        .eq('guard_id', idRaw.toUpperCase())
-        .eq('password', password)
-        .eq('society_id', selectedSocietyId)
-        .maybeSingle();
+      const result = await loginGuard(selectedSocietyId, idRaw, password);
+      const guard = result.row;
       if (guard) {
         const withinFence = await checkGeofence();
         if (!withinFence) {
@@ -354,7 +344,7 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
         }
         setSocietyId(selectedSocietyId);
         await loadGuards();
-        const success = await login(guard.guard_id, guard.password);
+        const success = await login(guard.guard_id);
         setLoading(false);
         if (success) {
           completeLoginSession({
@@ -370,7 +360,7 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
         return;
       }
       auditLoginFailed('guard', idRaw);
-      setError(t('login.invalidCredentials'));
+      setError(t(loginErrorKey(result.status)));
       setLoading(false);
       return;
     }
@@ -403,13 +393,8 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
       }
     }
 
-    const { data: resident } = await supabase
-      .from('resident_users')
-      .select('*')
-      .eq('phone', id)
-      .eq('password', password)
-      .eq('flat_id', selectedFlatId)
-      .maybeSingle();
+    const result = await loginResident(selectedSocietyId, selectedFlatId, id, password);
+    const resident = result.row;
 
     if (resident) {
       completeLoginSession({
@@ -437,34 +422,14 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
       return;
     }
 
-    const { data: phoneRowOnFlat } = await supabase
-      .from('resident_users')
-      .select('id, password')
-      .eq('flat_id', selectedFlatId)
-      .eq('phone', id)
-      .maybeSingle();
-    if (phoneRowOnFlat && phoneRowOnFlat.password !== password) {
-      auditLoginFailed('guard', idRaw);
-      setError(t('login.invalidCredentials'));
+    if (result.status !== 'new_household_member') {
+      auditLoginFailed('resident', idRaw);
+      setError(t(loginErrorKey(result.status)));
       setLoading(false);
       return;
     }
 
-    const { data: flatPasswordRow } = await supabase
-      .from('resident_users')
-      .select('id')
-      .eq('flat_id', selectedFlatId)
-      .eq('password', password)
-      .limit(1)
-      .maybeSingle();
-
-    if (!flatPasswordRow) {
-      auditLoginFailed('guard', idRaw);
-      setError(t('login.invalidCredentials'));
-      setLoading(false);
-      return;
-    }
-
+    // The flat password is right but this phone has no login yet: same steps as OTP.
     const onboarded = await completeResidentOtpOnboarding(id, selectedFlatId, flatNumber, t);
     if (!onboarded) {
       setLoading(false);
@@ -537,7 +502,7 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
           setError(t('admin.geofenceBlocked'));
           return;
         }
-        const success = await login(guard.guard_id, guard.password);
+        const success = await login(guard.guard_id);
         if (success) onGuardLogin();
         return;
       }

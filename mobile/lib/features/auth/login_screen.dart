@@ -384,7 +384,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           if (!mounted) return;
           if (otherFlat != null && otherFlat != _flatId) return _failKey('login.onboard.phoneOtherFlat');
 
-          final resident = await _auth.findResidentForPassword(flatId: _flatId, phone: id, password: password);
+          final (:resident, :newHouseholdMember) = await _auth.findResidentForPassword(
+              societyId: _societyId, flatId: _flatId, phone: id, password: password);
           if (!mounted) return;
           if (resident != null) {
             AuthAudit.loginSuccess('resident', resident.id, resident.name, societyId: _societyId);
@@ -393,22 +394,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             return;
           }
 
-          final onFlat = await _auth.residentLoginOnFlat(flatId: _flatId, phone: id);
-          if (!mounted) return;
-          if (onFlat != null && onFlat.password != password) {
+          if (!newHouseholdMember) {
             AuthAudit.loginFailed('resident', idRaw, societyId: _societyId);
             return _failKey('login.invalidCredentials');
           }
-          if (!await _auth.flatPasswordMatches(flatId: _flatId, password: password)) {
-            AuthAudit.loginFailed('resident', idRaw, societyId: _societyId);
-            if (mounted) _failKey('login.invalidCredentials');
-            return;
-          }
-          if (!mounted) return;
           // Flat password is right but this phone has no login yet → same steps as OTP.
           await _onboardAndEnter(phone: id, flatNumber: flatNumber, method: 'password');
           return;
       }
+    } on LoginLocked {
+      if (mounted) _failKey('login.tooManyAttempts');
     } catch (_) {
       _failKey('login.connectionProblem');
     } finally {

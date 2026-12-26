@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { changePassword } from '@/lib/appLogin';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { Lock, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
@@ -25,12 +25,10 @@ const AdminPasswordChange = ({ adminId, embedded = false }: Props) => {
     if (newPass.length < 4) { toast.error(t('admin.passwordTooShort')); return; }
 
     setLoading(true);
-    const { data } = await supabase.from('admins').select('id').eq('id', adminId).eq('password', current).single();
-    if (!data) {
+    if (!(await changePassword('admin', adminId, current, newPass))) {
       toast.error(t('admin.currentPasswordWrong'));
       setLoading(false); return;
     }
-    await supabase.from('admins').update({ password: newPass }).eq('id', adminId);
     auditPasswordChange('admin', adminId, 'admin');
     toast.success(t('admin.passwordChanged'));
     setCurrent(''); setNewPass(''); setConfirm('');

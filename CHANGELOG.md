@@ -8,6 +8,10 @@ when version tags are published.
 
 ## [Unreleased]
 
+### Security
+
+- **Server-side login**: passwords are stored as bcrypt hashes and checked in the database, with a limit on wrong attempts. Admins can reset but no longer view passwords. Follow the rollout order in [docs/architecture/LOGIN-SECURITY.md](./docs/architecture/LOGIN-SECURITY.md). Migration `20261226150000`.
+
 ### Added
 
 - **Native Flutter app (`mobile/`)**:

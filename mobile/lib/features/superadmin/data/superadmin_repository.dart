@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../services/auth_service.dart';
 import '../../../core/supabase/db.dart';
 import '../logic/backup_export.dart';
 import '../logic/flat_layout.dart';
@@ -372,16 +373,18 @@ class SuperadminRepository {
   // ---------------------------------------------------------------------------
   // Superadmin login + security settings
 
-  /// Web login: match by username only, compare the password in-app.
-  Future<Map<String, dynamic>?> fetchSuperAdminByUsername(
-      String username) async {
-    final row = await db
-        .from('super_admins')
-        .select('*')
-        .eq('username', username)
-        .maybeSingle();
-    return row == null ? null : Map<String, dynamic>.from(row);
-  }
+  /// Row for the username + password, or null when they are wrong.
+  Future<Map<String, dynamic>?> loginSuperAdmin(
+          String username, String password) async =>
+      (await AuthService.callLogin(db, 'app_login_superadmin',
+              {'p_username': username, 'p_password': password}))
+          .row;
+
+  Future<bool> verifyTotp(String id, String code) async =>
+      (await AuthService.callLogin(
+              db, 'app_verify_superadmin_totp', {'p_id': id, 'p_code': code}))
+          .status ==
+      'ok';
 
   Future<Map<String, dynamic>?> fetchSuperAdminById(String id) async {
     final row =

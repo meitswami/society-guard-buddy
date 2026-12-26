@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../services/auth_service.dart';
 import '../../../core/supabase/db.dart';
 import 'notification_media_storage.dart';
 import 'society_settings_logic.dart';
@@ -430,35 +431,18 @@ class SettingsRepository {
 
   // ---- Admin password ----------------------------------------------------------------
 
-  /// Web `verifyAdminPassword` (trimmed password, `admins.id` + `password`).
+  /// Web `verifyAdminPassword` (trimmed password).
   Future<bool> verifyAdminPassword(String adminId, String password) async {
     final trimmed = password.trim();
     if (trimmed.isEmpty) return false;
     try {
-      final row = await db
-          .from('admins')
-          .select('id')
-          .eq('id', adminId)
-          .eq('password', trimmed)
-          .maybeSingle();
-      return row != null;
+      return await AuthService.verifyPassword(db, 'admin', adminId, trimmed);
     } catch (_) {
       return false;
     }
   }
 
-  /// Web `AdminPasswordChange`: the current password is checked as typed.
-  Future<bool> currentPasswordMatches(String adminId, String current) async {
-    final row = await db
-        .from('admins')
-        .select('id')
-        .eq('id', adminId)
-        .eq('password', current)
-        .maybeSingle();
-    return row != null;
-  }
-
-  Future<void> setAdminPassword(String adminId, String newPassword) async {
-    await db.from('admins').update({'password': newPassword}).eq('id', adminId);
-  }
+  /// False when the current password is wrong (web `AdminPasswordChange`).
+  Future<bool> changeAdminPassword(String adminId, String current, String newPassword) =>
+      AuthService.changePassword(db, 'admin', adminId, current, newPassword);
 }

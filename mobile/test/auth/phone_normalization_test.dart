@@ -3,7 +3,7 @@ import 'package:kutumbika_mobile/features/auth/data/login_logic.dart';
 import 'package:kutumbika_mobile/services/resident_login_service.dart';
 
 GuardLoginRow _g(String id, {String? phone, String? mode}) =>
-    GuardLoginRow(id: 'db-$id', guardId: id, name: 'Guard $id', password: 'pw', phone: phone, authMode: mode);
+    GuardLoginRow(id: 'db-$id', guardId: id, name: 'Guard $id', phone: phone, authMode: mode);
 
 void main() {
   group('normalizeLoginPhone (web residentLoginOnboarding)', () {

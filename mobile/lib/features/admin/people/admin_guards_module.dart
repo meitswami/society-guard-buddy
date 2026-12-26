@@ -51,7 +51,6 @@ class _AdminGuardsModuleState extends State<AdminGuardsModule> {
   String _police = 'pending';
   bool _adding = false;
 
-  final Set<String> _showPasswords = {};
   String? _resetId;
   final _newPassword = TextEditingController();
   String? _expandedId;
@@ -648,7 +647,6 @@ class _AdminGuardsModuleState extends State<AdminGuardsModule> {
 
   Widget _guardCard(BuildContext context, GuardRow g) {
     final t = context.tokens;
-    final showPass = _showPasswords.contains(g.id);
     return CardSection(
       padding: const EdgeInsets.all(12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -678,22 +676,7 @@ class _AdminGuardsModuleState extends State<AdminGuardsModule> {
               if (g.phone != null)
                 Text('📞 ${g.phone}', style: AppText.caption(context)),
               if (g.authMode == 'password')
-                Row(children: [
-                  Text(showPass ? g.password : '••••••',
-                      style: AppText.caption(context)),
-                  const SizedBox(width: 4),
-                  InkWell(
-                    onTap: () => setState(() => showPass
-                        ? _showPasswords.remove(g.id)
-                        : _showPasswords.add(g.id)),
-                    child: Icon(
-                        showPass
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        size: 14,
-                        color: t.mutedForeground),
-                  ),
-                ]),
+                Text('••••••', style: AppText.caption(context)),
             ]),
           ),
         ]),

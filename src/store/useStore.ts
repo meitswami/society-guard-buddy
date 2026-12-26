@@ -11,9 +11,10 @@ interface AppState {
   shiftId: string | null;
   societyId: string | null;
   setSocietyId: (id: string | null) => void;
-  login: (id: string, password: string) => Promise<boolean>;
+  /** Starts a shift for a guard whose credentials were already checked. */
+  login: (id: string) => Promise<boolean>;
   /** After OTP or direct DB lookup — does not depend on guards[] cache. */
-  establishGuardSession: (guard: { guard_id: string; name: string; password: string }) => Promise<boolean>;
+  establishGuardSession: (guard: { guard_id: string; name: string }) => Promise<boolean>;
   logout: () => Promise<void>;
   hydrateGuardSession: (session: { societyId: string; shiftId: string; guardId: string }) => Promise<boolean>;
   loadGuards: () => Promise<void>;
@@ -91,16 +92,16 @@ export const useStore = create<AppState>()((set, get) => ({
       set({ guards: [] });
       return;
     }
-    const query = supabase.from('guards').select('*').eq('society_id', sid);
+    const query = supabase.from('guards').select('guard_id, name').eq('society_id', sid);
     const { data } = await query;
     if (data) {
-      set({ guards: data.map(g => ({ id: g.guard_id, name: g.name, password: g.password })) });
+      set({ guards: data.map(g => ({ id: g.guard_id, name: g.name })) });
     }
   },
 
-  login: async (id, password) => {
+  login: async (id) => {
     const guards = get().guards;
-    const guard = guards.find(g => g.id === id && g.password === password);
+    const guard = guards.find(g => g.id === id);
     if (guard) {
       const loggedIn = { ...guard, loginTime: new Date().toISOString() };
       const sid = get().societyId;
@@ -122,7 +123,6 @@ export const useStore = create<AppState>()((set, get) => ({
     const loggedIn: Guard = {
       id: guardRow.guard_id,
       name: guardRow.name,
-      password: guardRow.password,
       loginTime: new Date().toISOString(),
     };
     const { data, error } = await supabase

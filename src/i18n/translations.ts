@@ -47,6 +47,10 @@ const translations: Record<string, Record<Lang, string>> = {
   'guard.preview.close': { en: 'Close preview', hi: 'झलक बंद करें' },
   'guard.preview.signInToUse': { en: 'Sign in to use this screen', hi: 'इस पटल के लिए प्रवेश करें' },
   'guard.preview.open': { en: 'Preview app without signing in', hi: 'बिना प्रवेश ऐप झलक देखें' },
+  'login.tooManyAttempts': {
+    en: 'Too many wrong attempts. Try again in 15 minutes.',
+    hi: 'बहुत अधिक गलत प्रयास। 15 मिनट बाद फिर कोशिश करें।',
+  },
   'login.connectionProblem': {
     en: 'Could not reach the database. Check network, or that this site was built with the correct Supabase URL and anon key.',
     hi: 'आँकड़ा भंडार तक पहुँच नहीं हो सकी। संजाल जाँचें, या सुनिश्चित करें कि साइट सही सुपाबेस पता और गुप्त कुंजी के साथ बनी हो।',

@@ -207,7 +207,6 @@ class AdminRow {
     required this.id,
     required this.name,
     required this.adminId,
-    required this.password,
     this.societyId,
     this.roleId,
     this.email,
@@ -217,7 +216,6 @@ class AdminRow {
   final String id;
   final String name;
   final String adminId;
-  final String password;
   final String? societyId;
   final String? roleId;
   final String? email;
@@ -227,7 +225,6 @@ class AdminRow {
         id: '${j['id']}',
         name: _str(j['name']) ?? '',
         adminId: _str(j['admin_id']) ?? '',
-        password: _str(j['password']) ?? '',
         societyId: _str(j['society_id']),
         roleId: _str(j['role_id']),
         email: _str(j['email']),
@@ -249,7 +246,6 @@ class SuperAdminRow {
     required this.id,
     required this.name,
     required this.username,
-    required this.password,
     this.recoveryEmail,
     this.totpEnabled = false,
     this.totpSecret,
@@ -258,9 +254,10 @@ class SuperAdminRow {
   final String id;
   final String name;
   final String username;
-  final String password;
   final String? recoveryEmail;
   final bool totpEnabled;
+
+  /// Only tells whether an authenticator is set up; the secret stays in the database.
   final String? totpSecret;
 
   bool get hasTotpSecret => totpSecret != null && totpSecret!.isNotEmpty;
@@ -269,7 +266,6 @@ class SuperAdminRow {
         id: '${j['id']}',
         name: _str(j['name']) ?? '',
         username: _str(j['username']) ?? '',
-        password: _str(j['password']) ?? '',
         recoveryEmail: _str(j['recovery_email']),
         totpEnabled: j['totp_enabled'] == true,
         totpSecret: _str(j['totp_secret']),
@@ -281,7 +277,6 @@ class SuperAdminRow {
         id: id,
         name: name,
         username: username,
-        password: password,
         recoveryEmail: recoveryEmail ?? this.recoveryEmail,
         totpEnabled: totpEnabled ?? this.totpEnabled,
         totpSecret: totpSecret ?? this.totpSecret,

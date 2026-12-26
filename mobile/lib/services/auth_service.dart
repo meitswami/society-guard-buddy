@@ -16,11 +16,17 @@ class AuthFailure implements Exception {
   String toString() => message;
 }
 
+/// Too many wrong passwords for this account; the database refuses more for 15 minutes.
+class LoginLocked implements Exception {
+  const LoginLocked();
+}
+
 /// Password-based login mirroring web `UnifiedLoginPage.handleCredentialLogin`.
 ///
-/// The `find*` methods return null when the web query returns no row (`maybeSingle()`
-/// without data, including the "several rows" case); the older `login*` methods throw
-/// [AuthFailure] instead and are kept for existing callers.
+/// Passwords are checked in the database (`app_login_*` functions), so stored ones never
+/// reach the app. The `find*` methods return null for wrong credentials and throw
+/// [LoginLocked] after too many attempts; the older `login*` methods throw [AuthFailure]
+/// for wrong credentials and are kept for existing callers.
 class AuthService {
   SupabaseClient get _db => SupabaseBootstrap.client;
 
@@ -38,7 +44,6 @@ class AuthService {
         session: GuardSession(
           guardId: map['guard_id'] as String,
           name: (map['name'] as String?) ?? '',
-          password: (map['password'] as String?) ?? '',
         ),
       );
 
@@ -53,75 +58,70 @@ class AuthService {
     }
   }
 
+  /// Runs an `app_login_*` / `app_verify_*` function and returns `{status, row}`.
+  static Future<({String status, Map<String, dynamic>? row})> callLogin(
+      SupabaseClient db, String function, Map<String, dynamic> params) async {
+    final data = Map<String, dynamic>.from(await db.rpc(function, params: params) as Map);
+    final status = '${data['status']}';
+    if (status == 'locked') throw const LoginLocked();
+    final row = data['row'];
+    return (status: status, row: row is Map ? Map<String, dynamic>.from(row) : null);
+  }
+
   // ---------------------------------------------------------------------------
   // Unified login queries (web parity)
   // ---------------------------------------------------------------------------
 
-  /// `admins.select('*, society_roles(permissions, slug, role_name)')` by upper-cased
-  /// admin id + password + society.
+  /// Admin (with its `society_roles`) for admin id + password in the society.
   Future<AdminUser?> findAdminForLogin({
     required String societyId,
     required String adminId,
     required String password,
   }) async {
     if (!Env.isConfigured) return null;
-    final row = await _maybeRow(_db
-        .from('admins')
-        .select('*, society_roles(permissions, slug, role_name)')
-        .eq('admin_id', adminId.trim().toUpperCase())
-        .eq('password', password)
-        .eq('society_id', societyId)
-        .maybeSingle());
+    final (status: _, :row) = await callLogin(
+        _db, 'app_login_admin', {'p_society_id': societyId, 'p_admin_id': adminId, 'p_password': password});
     return row == null ? null : adminFromRow(row);
   }
 
-  /// `guards.select('*')` by upper-cased guard id + password + society.
+  /// Guard for guard id + password in the society.
   Future<GuardDbRow?> findGuardForLogin({
     required String societyId,
     required String guardId,
     required String password,
   }) async {
     if (!Env.isConfigured) return null;
-    final row = await _maybeRow(_db
-        .from('guards')
-        .select('*')
-        .eq('guard_id', guardId.trim().toUpperCase())
-        .eq('password', password)
-        .eq('society_id', societyId)
-        .maybeSingle());
+    final (status: _, :row) = await callLogin(
+        _db, 'app_login_guard', {'p_society_id': societyId, 'p_guard_id': guardId, 'p_password': password});
     return row == null ? null : guardFromRow(row);
   }
 
-  /// `resident_users` row for phone + password on the chosen flat.
-  Future<ResidentUser?> findResidentForPassword({
+  /// Login for phone + password on the chosen flat. `newHouseholdMember` is true when the
+  /// flat's shared password is right but this phone has no login there yet.
+  Future<({ResidentUser? resident, bool newHouseholdMember})> findResidentForPassword({
+    required String societyId,
     required String flatId,
     required String phone,
     required String password,
   }) async {
-    if (!Env.isConfigured) return null;
-    final row = await _maybeRow(
-        _db.from('resident_users').select('*').eq('phone', phone).eq('password', password).eq('flat_id', flatId).maybeSingle());
-    return row == null ? null : ResidentUser.fromRow(row);
+    if (!Env.isConfigured) return (resident: null, newHouseholdMember: false);
+    final (:status, :row) = await callLogin(_db, 'app_login_resident',
+        {'p_society_id': societyId, 'p_flat_id': flatId, 'p_phone': phone, 'p_password': password});
+    return (
+      resident: row == null ? null : ResidentUser.fromRow(row),
+      newHouseholdMember: status == 'new_household_member',
+    );
   }
 
-  /// `resident_users.select('id, password')` for this phone on the flat (null when none).
-  Future<({String id, String password})?> residentLoginOnFlat({
-    required String flatId,
-    required String phone,
-  }) async {
-    if (!Env.isConfigured) return null;
-    final row = await _maybeRow(_db.from('resident_users').select('id, password').eq('flat_id', flatId).eq('phone', phone).maybeSingle());
-    if (row == null) return null;
-    return (id: row['id'] as String, password: (row['password'] as String?) ?? '');
-  }
+  /// Checks a stored password (`kind`: `admin` or `resident`).
+  static Future<bool> verifyPassword(SupabaseClient db, String kind, String id, String password) async =>
+      await db.rpc('app_verify_password', params: {'p_kind': kind, 'p_id': id, 'p_password': password}) == true;
 
-  /// True when any login of the flat uses this password (shared flat password).
-  Future<bool> flatPasswordMatches({required String flatId, required String password}) async {
-    if (!Env.isConfigured) return false;
-    final row =
-        await _maybeRow(_db.from('resident_users').select('id').eq('flat_id', flatId).eq('password', password).limit(1).maybeSingle());
-    return row != null;
-  }
+  /// False when the current password is wrong. A resident's applies to the whole flat.
+  static Future<bool> changePassword(SupabaseClient db, String kind, String id, String current, String next) async =>
+      await db.rpc('app_change_password',
+          params: {'p_kind': kind, 'p_id': id, 'p_current': current, 'p_new': next}) ==
+      true;
 
   /// `flats.flat_number` for a flat id ('' when unknown).
   Future<String> fetchFlatNumber(String flatId) async {
@@ -145,7 +145,8 @@ class AuthService {
     }
 
     final id = normalizeLoginPhone(identifier);
-    final resident = await findResidentForPassword(flatId: flatId, phone: id, password: password);
+    final (:resident, newHouseholdMember: _) =
+        await findResidentForPassword(societyId: societyId, flatId: flatId, phone: id, password: password);
     if (resident != null) return resident;
     throw AuthFailure('Invalid phone or password');
   }

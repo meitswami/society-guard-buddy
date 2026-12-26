@@ -4,6 +4,7 @@ import ThemeToggle from '@/components/ThemeToggle';
 import LanguageToggle from '@/components/LanguageToggle';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
+import { loginErrorKey, loginResident } from '@/lib/appLogin';
 import { useBiometric } from '@/hooks/useBiometric';
 import { auditLoginFailed } from '@/lib/auditLogger';
 import { completeLoginSession, completeBiometricLoginSession } from '@/lib/loginSession';
@@ -51,21 +52,10 @@ const ResidentLoginPage = ({ societyId, onLogin, onSwitchToGuard }: Props) => {
     setError('');
     if (!phone || !password) { setError(t('resident.enterBoth')); return; }
     setLoading(true);
-    const { data: flats } = await supabase.from('flats').select('id').eq('society_id', societyId);
-    const flatIds = (flats ?? []).map((f) => f.id);
-    let data = null;
-    if (flatIds.length > 0) {
-      const { data: r } = await supabase
-        .from('resident_users')
-        .select('*')
-        .eq('phone', phone)
-        .eq('password', password)
-        .in('flat_id', flatIds)
-        .maybeSingle();
-      data = r;
-    }
+    const result = await loginResident(societyId, null, phone, password);
+    const data = result.row;
     setLoading(false);
-    if (!data) { auditLoginFailed('resident', phone); setError(t('login.invalidCredentials')); return; }
+    if (!data) { auditLoginFailed('resident', phone); setError(t(loginErrorKey(result.status))); return; }
     completeLoginSession({
       userType: 'resident',
       userId: data.id,
