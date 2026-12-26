@@ -7,7 +7,7 @@ Supabase URL and key change.
 
 | Item | Value |
 |---|---|
-| Web app | `https://kutumbika.meitcybersolutions.com` |
+| Web app | `https://kutumbika.brandzaha.in` |
 | API (new Supabase) | `https://api.kutumbika.meitcybersolutions.com` (new A record → `187.127.185.243`) |
 | Stack folder on the VPS | `/opt/kutumbika-supabase` |
 | Kong (API gateway) port | `127.0.0.1:8100`, because `8000` is already used by PaddleOCR |
@@ -50,7 +50,7 @@ node deploy/supabase/gen-keys.mjs
 ```
 Paste the printed lines into `/opt/kutumbika-supabase/.env`, replacing the template values. Then set:
 ```
-SITE_URL=https://kutumbika.meitcybersolutions.com
+SITE_URL=https://kutumbika.brandzaha.in
 API_EXTERNAL_URL=https://api.kutumbika.meitcybersolutions.com
 SUPABASE_PUBLIC_URL=https://api.kutumbika.meitcybersolutions.com
 KONG_HTTP_PORT=8100
@@ -70,7 +70,7 @@ For `FIREBASE_SERVICE_ACCOUNT_JSON`, put the whole JSON on one line inside singl
 FIREBASE_SERVICE_ACCOUNT_JSON='{"type":"service_account",...}'
 RESEND_API_KEY=...
 WHATSAPP_ACCESS_TOKEN=...
-PUBLIC_SITE_URL=https://kutumbika.meitcybersolutions.com
+PUBLIC_SITE_URL=https://kutumbika.brandzaha.in
 ```
 Then create `docker-compose.override.yml`:
 ```yaml
@@ -136,8 +136,8 @@ It is safe to run again; existing files are overwritten.
 1. **Web (VPS)**: GitHub → Settings → Secrets → set `VITE_SUPABASE_URL=https://api.kutumbika.meitcybersolutions.com` and `VITE_SUPABASE_PUBLISHABLE_KEY=<new ANON_KEY>`. Then run **Deploy web to VPS**.
 2. **Web (Vercel)**: set the same two variables in Vercel and redeploy, or turn Vercel into a redirect to the new domain. Otherwise the old site keeps writing to the cloud database.
 3. **Mobile**: put `SUPABASE_URL` and `SUPABASE_ANON_KEY` with the new values in the `APP_ENV` GitHub secret (the full `mobile/.env` content). The next Android build uses them.
-4. **Firebase console** → Authentication → Authorized domains: add `kutumbika.meitcybersolutions.com` (needed for phone OTP on the web).
-5. **PhonePe**: set `PUBLIC_SITE_URL=https://kutumbika.meitcybersolutions.com` in `functions.env`, then run `docker compose up -d functions`.
+4. **Firebase console** → Authentication → Authorized domains: add `kutumbika.brandzaha.in` (needed for phone OTP on the web).
+5. **PhonePe**: set `PUBLIC_SITE_URL=https://kutumbika.brandzaha.in` in `functions.env`, then run `docker compose up -d functions`.
 
 Test login, a visitor entry with resident approval, a payment and a notification. When everything works, pause the cloud project. Keep it for a few weeks as a fallback before deleting it.
 
