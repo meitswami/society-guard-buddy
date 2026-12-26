@@ -71,7 +71,7 @@ function formatFirebaseAuthError(err: unknown): string {
       case 'auth/invalid-app-credentials':
       case 'auth/missing-client-identifier':
       case 'auth/missing-recaptcha-token':
-        return 'App verification failed. Add this exact site to Firebase → Authentication → Settings → Authorized domains (e.g. your-app.vercel.app). In Google Cloud → Credentials, ensure the Browser API key allows Identity Toolkit API. For +91 SMS, allow India in Authentication → Settings → SMS region policy.';
+        return `App verification failed. Add this exact site to Firebase → Authentication → Settings → Authorized domains (${window.location.hostname}). In Google Cloud → Credentials, ensure the Browser API key allows Identity Toolkit API. For +91 SMS, allow India in Authentication → Settings → SMS region policy.`;
       case 'auth/operation-not-allowed':
         return 'Phone sign-in is disabled. Enable the Phone provider in Firebase Console → Authentication → Sign-in method.';
       case 'auth/billing-not-enabled':
@@ -236,7 +236,7 @@ const OTPLoginFlow = ({
             );
           } else if (detail === 'Invalid token' || payload.invalidReason) {
             setError(
-              'reCAPTCHA did not accept this site. Add your exact URL (e.g. evergreen-heights-society-guard-bud.vercel.app) under reCAPTCHA Enterprise key domains, and set Supabase RECAPTCHA_ENTERPRISE_SITE_KEY to the same key as VITE_RECAPTCHA_ENTERPRISE_SITE_KEY.',
+              `reCAPTCHA did not accept this site. Add this exact site (${window.location.hostname}) under reCAPTCHA Enterprise key domains, and set Supabase RECAPTCHA_ENTERPRISE_SITE_KEY to the same key as VITE_RECAPTCHA_ENTERPRISE_SITE_KEY.`,
             );
           } else if (typeof detail === 'string' && detail.includes('Action mismatch')) {
             setError('Security check misconfigured (action mismatch). Contact support.');
