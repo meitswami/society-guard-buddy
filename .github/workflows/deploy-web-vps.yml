@@ -89,11 +89,14 @@ jobs:
           ROOT="${VPS_PATH:-/var/www/kutumbika}"
           RELEASE="$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA::7}"
           SSH="ssh -i $HOME/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=accept-new"
-          $SSH "$VPS_USER@$VPS_HOST" "mkdir -p '$ROOT/releases/$RELEASE'"
+          $SSH "$VPS_USER@$VPS_HOST" "mkdir -p '$ROOT/releases/$RELEASE' '$ROOT/backend'"
           rsync -az --delete -e "$SSH" dist/ "$VPS_USER@$VPS_HOST:$ROOT/releases/$RELEASE/"
           # Atomic switch: build the symlink beside `current`, then rename over it.
           $SSH "$VPS_USER@$VPS_HOST" "cd '$ROOT' && ln -sfn 'releases/$RELEASE' current.next && mv -Tf current.next current && ls -1dt releases/*/ | tail -n +6 | xargs -r rm -rf"
           echo "Deployed release $RELEASE"
+          # Database kit and Edge Functions, outside the public web folder. They only take effect when someone runs
+          # kutumbika-supabase.sh on the server (docs/deploy/SUPABASE-SELF-HOST.md).
+          rsync -azR --delete -e "$SSH" deploy/supabase supabase/functions "$VPS_USER@$VPS_HOST:$ROOT/backend/"
 
       - name: Health check
         if: steps.cfg.outputs.enabled == 'true'
