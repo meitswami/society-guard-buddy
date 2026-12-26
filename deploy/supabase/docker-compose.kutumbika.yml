@@ -1,0 +1,42 @@
+# Kutumbika changes on top of Supabase's own docker-compose.yml (Compose 2.24+ for !override).
+# The database port is not published, and the API only listens on this server: nginx adds HTTPS.
+# Docker bypasses ufw, so publishing a port here would put it on the internet.
+name: kutumbika-supabase
+
+services:
+  api-gw:
+    container_name: kutumbika-api-gw
+    ports: !override
+      - "127.0.0.1:${API_GW_HTTP_PORT:-8100}:8000"
+  studio:
+    container_name: kutumbika-studio
+  auth:
+    container_name: kutumbika-auth
+    environment:
+      # Sign-in limits count per phone, not per server. nginx sets this header.
+      GOTRUE_RATE_LIMIT_HEADER: X-Real-IP
+      # Many phones can share one address (society Wi-Fi, mobile networks). Per hour.
+      GOTRUE_RATE_LIMIT_ANONYMOUS_USERS: "1000"
+  rest:
+    container_name: kutumbika-rest
+  storage:
+    container_name: kutumbika-storage
+    environment:
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+    depends_on: !override
+      db:
+        condition: service_healthy
+  meta:
+    container_name: kutumbika-meta
+  functions:
+    container_name: kutumbika-functions
+    env_file: ./functions.env
+  db:
+    container_name: kutumbika-db
+  # Not used by the app: left out to save memory (and the pooler would publish the database port).
+  imgproxy:
+    container_name: kutumbika-imgproxy
+    profiles: ["unused"]
+  supavisor:
+    container_name: kutumbika-pooler
+    profiles: ["unused"]

@@ -1,6 +1,6 @@
 # Moving the web app from Vercel to the Brandzaha VPS
 
-The web app is a static React/Vite build, so the VPS only needs **nginx** to serve it. The backend stays on Supabase and nothing there moves.
+The web app is a static React/Vite build, so the VPS only needs **nginx** to serve it. The database is moved separately: see [SUPABASE-SELF-HOST.md](./SUPABASE-SELF-HOST.md).
 Vercel can keep running until the new domain works, so there is no downtime.
 
 Files in this repo:
