@@ -18,11 +18,11 @@ val keystoreProperties = Properties().apply {
 }
 val hasReleaseKeystore = keystoreProperties.getProperty("storeFile")?.let { file(it).exists() } == true
 
-// Play Store package name. To replace the existing AppMySite listing this MUST equal that
-// app's package name — set it with `-PappId=com.example.app` (CI: ANDROID_APPLICATION_ID).
+// Play Store package name. The default is the live listing's package (first published through
+// AppMySite), so builds update it in place. Override it with `-PappId=com.example.app` (CI: ANDROID_APPLICATION_ID).
 val appId: String = (project.findProperty("appId") as String?)
     ?: System.getenv("ANDROID_APPLICATION_ID")?.takeIf { it.isNotBlank() }
-    ?: "app.kutumbika.kutumbika_mobile"
+    ?: "app.kutumbikaparivaarjaisi.android"
 
 android {
     // Kotlin package of MainActivity — independent of the Play Store applicationId.

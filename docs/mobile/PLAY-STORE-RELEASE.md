@@ -7,7 +7,7 @@ GitHub Actions (`.github/workflows/android.yml`) builds a signed APK and a Play 
 To update an existing Play listing in place, the new app must match it in two ways:
 
 1. **Same package name.** The live listing is `app.kutumbikaparivaarjaisi.android` (https://play.google.com/store/apps/details?id=app.kutumbikaparivaarjaisi.android).
-   Set it in GitHub → Settings → Variables → `ANDROID_APPLICATION_ID`. The build uses it as `applicationId`; the code package stays `app.kutumbika.kutumbika_mobile`, which is fine.
+   The build uses it as `applicationId` by default, so there is nothing to set; the code package stays `app.kutumbika.kutumbika_mobile`, which is fine.
 2. **A key Google accepts.** Check *Play Console → Setup → App signing*:
    - **Play App Signing is on** (normal since 2021). Google holds the app signing key and you only need an *upload key*.
      If AppMySite gave you the upload keystore, use it. If not, click **Request upload key reset**, upload the certificate of a new keystore (below), and wait about 2 days for Google to approve.
@@ -15,7 +15,7 @@ To update an existing Play listing in place, the new app must match it in two wa
 3. **Higher version code.** Find the current versionCode under *Release → Production → release details*.
    Set the GitHub variable `ANDROID_VERSION_CODE_BASE` higher than it (e.g. current 12 → base 100). CI uses `base + run number`.
 
-If you would rather start a **new listing**, leave `ANDROID_APPLICATION_ID` unset (default `app.kutumbika.kutumbika_mobile`) and create a new app in Play Console.
+If you would rather start a **new listing**, set the GitHub variable `ANDROID_APPLICATION_ID` to a new package name and create a new app in Play Console.
 
 ## B. Create the upload keystore (once)
 ```bash
@@ -36,7 +36,7 @@ Store the `.jks` and passwords somewhere safe. Losing them means another key res
 
 ## D. Build and publish
 - Every push to `mobile/` → Actions → **Android app (Flutter)** → download the `kutumbika-android-…` artifact (APK for testing on a phone, AAB for Play).
-- Manual: *Run workflow* with **publish = true**. This uploads the AAB to the **internal testing** track and needs the `PLAY_SERVICE_ACCOUNT_JSON` secret.
+- Manual: *Run workflow* with **publish = true**. This uploads the AAB to the **internal testing** track and needs the `PLAY_SERVICE_ACCOUNT_JSON`, `ANDROID_KEYSTORE_BASE64` and `GOOGLE_SERVICES_JSON` secrets; the run stops at once if one is missing.
   To create that account: Play Console → *Setup → API access* → link a Google Cloud project, create a service account, and grant it *Release manager* on the app.
 - Then promote internal → closed/open testing → production in Play Console.
 

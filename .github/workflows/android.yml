@@ -10,7 +10,7 @@ name: Android app (Flutter)
 #   APP_ENV                   optional full contents of mobile/.env (defaults to .env.example)
 #   PLAY_SERVICE_ACCOUNT_JSON optional Play Console service account JSON  — publishing
 # Variables:
-#   ANDROID_APPLICATION_ID    Play package name (must match the existing AppMySite listing)
+#   ANDROID_APPLICATION_ID    optional override; defaults to the live Play listing (app.kutumbikaparivaarjaisi.android)
 #   ANDROID_VERSION_CODE_BASE number added to the run number; must exceed the live app's versionCode
 
 on:
@@ -38,7 +38,7 @@ jobs:
       run:
         working-directory: mobile
     env:
-      ANDROID_APPLICATION_ID: ${{ vars.ANDROID_APPLICATION_ID }}
+      ANDROID_APPLICATION_ID: ${{ vars.ANDROID_APPLICATION_ID || 'app.kutumbikaparivaarjaisi.android' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -52,6 +52,22 @@ jobs:
           flutter-version: '3.47.5'
           channel: stable
           cache: true
+
+      - name: Check publishing secrets
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          missing=""
+          [ -n "$KEYSTORE_B64" ] || missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ -n "$PLAY_JSON" ] || missing="$missing PLAY_SERVICE_ACCOUNT_JSON"
+          [ -n "$GOOGLE_SERVICES_JSON" ] || missing="$missing GOOGLE_SERVICES_JSON"
+          if [ -n "$missing" ]; then
+            echo "::error::Cannot publish to Play, missing secrets:$missing"
+            exit 1
+          fi
 
       - name: App config (.env)
         env:
@@ -70,9 +86,9 @@ jobs:
             else
               printf '%s' "$GOOGLE_SERVICES_JSON" | base64 -d > android/app/google-services.json
             fi
-            PKG="${ANDROID_APPLICATION_ID:-app.kutumbika.kutumbika_mobile}"
+            PKG="$ANDROID_APPLICATION_ID"
             if ! grep -q "\"package_name\": *\"$PKG\"" android/app/google-services.json; then
-              echo "::error::google-services.json has no Android app for package $PKG. In Firebase add an Android app with exactly this package name (and set the ANDROID_APPLICATION_ID variable to the Play package), then download the file again."
+              echo "::error::google-services.json has no Android app for package $PKG. In Firebase add an Android app with exactly this package name, then download the file again."
               exit 1
             fi
             echo "google-services.json written for $PKG"
@@ -135,7 +151,7 @@ jobs:
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: ${{ vars.ANDROID_APPLICATION_ID }}
+          packageName: ${{ env.ANDROID_APPLICATION_ID }}
           releaseFiles: mobile/build/app/outputs/bundle/release/app-release.aab
           track: internal
           status: completed

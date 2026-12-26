@@ -10,7 +10,7 @@ The Flutter app reads Firebase web config from `mobile/.env` (`FIREBASE_*`). **N
 ### Android
 
 1. Add app → Android  
-   - Package name: `app.kutumbika.kutumbika_mobile`
+   - Package name: `app.kutumbikaparivaarjaisi.android`
 2. Download **`google-services.json`**
 3. Copy to:
 
