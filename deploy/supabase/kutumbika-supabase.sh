@@ -277,10 +277,11 @@ ask_cloud() {
     local url pw key
     echo "Three values from the dashboard of the old Supabase project. They stay on this server."
     echo "1. Connect > Session pooler: paste the connection string (postgresql://...:5432/postgres)"; read -r url <&3
+    # Whatever stands between the user name and the last @ is a placeholder or a password: it is asked for separately.
+    url="$(sed -E 's#^[[:space:]]*(postgres(ql)?://[^:@/]+):.*@#\1@#; s#[[:space:]]+$##' <<<"$url")"
+    [[ "$url" =~ ^postgres(ql)?://[^:@/]+@[^/@]+/[a-z]+ ]] || die "that is not a connection string. It starts with postgresql:// and is under Connect > Session pooler."
     echo "2. Database password (it is not shown while you type)"; read -rs pw <&3
     echo "3. service_role or secret key, from Project Settings > API Keys (not shown)"; read -rs key <&3
-    url="${url//:\[YOUR-PASSWORD\]/}"
-    [[ "$url" =~ ^postgres(ql)?://[^:@/]+@[^/]+/[a-z]+ ]] || die "that is not a session pooler connection string. Leave [YOUR-PASSWORD] in it as it is."
     { [ -n "$pw" ] && [ -n "$key" ]; } || die "the password and the key are both needed."
     printf 'CLOUD_DB_URL=%q\nCLOUD_DB_PASSWORD=%q\nCLOUD_SERVICE_KEY=%q\n' "$url" "$pw" "$key" > "$STACK/.cloud"
   fi
