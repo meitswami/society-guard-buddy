@@ -7,13 +7,18 @@ export type LoginSocietyRow = { id: string; name: string };
  * Throws when the request fails, so callers can show an error instead of an empty list.
  */
 export async function fetchActiveSocietiesByName(): Promise<LoginSocietyRow[]> {
-  const { data, error } = await supabase
-    .from('societies')
-    .select('id, name')
-    .eq('is_active', true)
-    .order('name', { ascending: true });
+  const { data, error } = await supabase.rpc('app_login_societies' as never);
   if (error) throw new Error(error.message || 'Could not load societies');
-  return data ?? [];
+  return (data as unknown as LoginSocietyRow[] | null) ?? [];
+}
+
+export type LoginFlatRow = { id: string; flat_number: string };
+
+/** Flat numbers for the login screen. Nothing else about a flat is readable before login. */
+export async function fetchLoginFlats(societyId: string): Promise<LoginFlatRow[]> {
+  const { data, error } = await supabase.rpc('app_login_flats' as never, { p_society_id: societyId } as never);
+  if (error) console.error('[app_login_flats]', error.message);
+  return (data as unknown as LoginFlatRow[] | null) ?? [];
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -35,17 +40,4 @@ export async function fetchActiveSocietiesWithRetry(attempts = 4): Promise<Login
     await wait(800 * 2 ** i);
   }
   throw lastError instanceof Error ? lastError : new Error('Could not load societies');
-}
-
-export async function getResidentByPhoneInSociety(phone: string, societyId: string) {
-  const { data: flats } = await supabase.from('flats').select('id').eq('society_id', societyId);
-  const ids = (flats ?? []).map((f) => f.id);
-  if (ids.length === 0) return null;
-  const { data } = await supabase
-    .from('resident_users')
-    .select('*')
-    .eq('phone', phone)
-    .in('flat_id', ids)
-    .maybeSingle();
-  return data;
 }

@@ -30,3 +30,7 @@ verify_jwt = false
 # AI kiosk transcript understanding is called from the guard's in-app session (not Supabase Auth JWT).
 [functions.kiosk-assistant]
 verify_jwt = false
+
+# OTP login: the caller is a device session (anonymous Supabase user), checked inside.
+[functions.verify-phone-login]
+verify_jwt = false

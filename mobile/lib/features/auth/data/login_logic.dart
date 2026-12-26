@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import '../../../utils/phone_utils.dart';
 
 export '../../../utils/phone_utils.dart' show normalizeLoginPhone;
@@ -111,6 +109,11 @@ BiText describeOtpError(String? code, {String? message}) {
       );
     case 'network-request-failed':
       return (en: 'Network error. Check your internet and try again.', hi: 'नेटवर्क त्रुटि। इंटरनेट जाँचें और फिर कोशिश करें।');
+    case 'server-unavailable':
+      return (
+        en: 'Your code is right, but the login server did not answer. Tap Resend OTP and try again.',
+        hi: 'आपका कोड सही है, पर लॉगिन सर्वर से उत्तर नहीं मिला। "ओटीपी फिर से भेजें" दबाकर फिर कोशिश करें।',
+      );
     case 'not-configured':
       return (
         en: 'SMS login is not configured. Add the FIREBASE_* keys to mobile/.env.',
@@ -152,42 +155,4 @@ String sanitizeResetIdentifier({required ResetMethod method, required ResetUserT
     return input.toUpperCase();
   }
   return input;
-}
-
-/// Guard lookup by phone uses the last 10 digits when at least 10 were typed; otherwise
-/// the input is treated as a guard id (null here).
-String? guardResetPhoneLast10(String identifier) {
-  final digits = identifier.replaceAll(RegExp(r'\D'), '');
-  final last10 = digits.length <= 10 ? digits : digits.substring(digits.length - 10);
-  return last10.length >= 10 ? last10 : null;
-}
-
-/// 6-digit reset code (`Math.floor(100000 + Math.random() * 900000)`).
-String generateResetCode([Random? random]) => (100000 + (random ?? Random.secure()).nextInt(900000)).toString();
-
-enum ResetPasswordProblem { invalidCode, tooShort, mismatch }
-
-/// Client-side checks of web `verifyAndReset` (in order).
-ResetPasswordProblem? validateResetInput({
-  required String token,
-  required String expectedToken,
-  required String newPassword,
-  required String confirmPassword,
-}) {
-  if (token != expectedToken) return ResetPasswordProblem.invalidCode;
-  if (newPassword.isEmpty || newPassword.length < 4) return ResetPasswordProblem.tooShort;
-  if (newPassword != confirmPassword) return ResetPasswordProblem.mismatch;
-  return null;
-}
-
-/// `notifications.message` of the "Ask admin to reset" request (English, exactly as web).
-String buildResetRequestMessage({
-  required String userName,
-  required String userType,
-  required String flatNumber,
-  required String identifier,
-}) {
-  final where = flatNumber.isNotEmpty ? 'Flat $flatNumber' : 'ID: $identifier';
-  return '$userName ($userType, $where) is requesting a password reset. They don\'t have an email set. '
-      'Please reset their password from the admin panel.';
 }

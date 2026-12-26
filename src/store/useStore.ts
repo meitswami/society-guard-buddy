@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { supabase } from '@/integrations/supabase/client';
 import type { Guard, Visitor, ResidentVehicle, BlacklistEntry, Flat, Member } from '@/types';
+import { endServerSession } from '@/lib/deviceSession';
 import { clearPersistedSession, writePersistedSession } from '@/lib/appSession';
 import { readEntryCapsMode, writeEntryCapsMode } from '@/lib/entryCaps';
 
@@ -173,6 +174,7 @@ export const useStore = create<AppState>()((set, get) => ({
     if (shiftId) {
       await supabase.from('guard_shifts').update({ logout_time: new Date().toISOString() }).eq('id', shiftId);
     }
+    void endServerSession();
     clearPersistedSession();
     set({ currentGuard: null, shiftId: null, societyId: null });
   },

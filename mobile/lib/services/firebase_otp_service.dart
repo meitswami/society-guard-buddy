@@ -18,8 +18,8 @@ class FirebaseOtpFailure implements Exception {
   String toString() => code == null ? message : '$message ($code)';
 }
 
-/// Firebase phone verification only — the app session uses Supabase tables (same as web
-/// `OTPLoginFlow`, which signs out of Firebase right after the code is confirmed).
+/// Firebase phone verification only: once the code is confirmed the app keeps the [idToken] for
+/// the server and signs out of Firebase (same as web `OTPLoginFlow`).
 ///
 /// Android may verify the number without the user typing the code (instant verification or
 /// SMS auto-retrieval, the native counterpart of the web WebOTP auto-read). Pass
@@ -29,6 +29,7 @@ class FirebaseOtpService {
   int? _resendToken;
   ConfirmationResult? _webConfirmation;
   String? _phone;
+  String? _idToken;
 
   /// Bumped on every send / reset so callbacks from an older request are ignored.
   int _generation = 0;
@@ -41,6 +42,9 @@ class FirebaseOtpService {
 
   /// The 10-digit number the last code was sent to.
   String? get phone => _phone;
+
+  /// Firebase's signed proof that the last code was right, for `AuthService.verifyPhoneOnServer`.
+  String? get idToken => _idToken;
 
   static String _last10(String raw) {
     final digits = raw.replaceAll(RegExp(r'\D'), '');
@@ -70,6 +74,7 @@ class FirebaseOtpService {
     _phone = digits;
     final generation = ++_generation;
     _consumed = false;
+    _idToken = null;
     _verificationId = null;
     _webConfirmation = null;
 
@@ -93,11 +98,14 @@ class FirebaseOtpService {
           if (generation != _generation || _consumed) return;
           try {
             await FirebaseAuth.instance.signInWithCredential(credential);
-            await FirebaseAuth.instance.signOut();
+            await _takeIdToken();
           } on FirebaseAuthException catch (e) {
             if (!completer.isCompleted) {
               completer.completeError(FirebaseOtpFailure(e.message ?? 'Verification failed', code: e.code));
             }
+            return;
+          } on FirebaseOtpFailure catch (e) {
+            if (!completer.isCompleted) completer.completeError(e);
             return;
           }
           if (generation != _generation || _consumed) return;
@@ -129,8 +137,7 @@ class FirebaseOtpService {
     return completer.future;
   }
 
-  /// Confirms the typed code; returns the verified 10-digit number. Signs out of Firebase
-  /// straight away (app login is resolved against Supabase tables, like web).
+  /// Confirms the typed code; returns the verified 10-digit number.
   Future<String> verifyOtp(String code) async {
     final smsCode = code.replaceAll(RegExp(r'\D'), '');
     try {
@@ -152,18 +159,30 @@ class FirebaseOtpService {
       throw FirebaseOtpFailure(e.message ?? 'Invalid code', code: e.code);
     }
     final verified = FirebaseAuth.instance.currentUser?.phoneNumber ?? '';
+    await _takeIdToken();
     _consumed = true;
     _verificationId = null;
     _webConfirmation = null;
-    await signOutQuietly();
     final last10 = _last10(verified);
     return last10.length == 10 ? last10 : (_phone ?? last10);
+  }
+
+  /// Keeps the proof for the server and signs out of Firebase, which the app needs no further.
+  Future<void> _takeIdToken() async {
+    try {
+      _idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+    } on FirebaseAuthException catch (e) {
+      throw FirebaseOtpFailure(e.message ?? 'Verification failed', code: e.code);
+    } finally {
+      await signOutQuietly();
+    }
   }
 
   /// Forget the pending verification (web "Change Number").
   Future<void> reset() async {
     _generation++;
     _consumed = false;
+    _idToken = null;
     _verificationId = null;
     _webConfirmation = null;
     await signOutQuietly();

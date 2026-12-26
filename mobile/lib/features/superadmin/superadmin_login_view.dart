@@ -213,24 +213,27 @@ class _SuperadminLoginViewState extends ConsumerState<SuperadminLoginView> {
       _error = '';
       _bioLoading = true;
     });
-    final userId = await _bio.authenticate();
+    final device = await _bio.authenticate();
     if (!mounted) return;
-    if (userId == null) {
+    if (device == null) {
       setState(() => _bioLoading = false);
       _setError('biometric.notRegistered');
       return;
     }
     Map<String, dynamic>? data;
     try {
-      data = await _repo.fetchSuperAdminById(userId);
+      data = await _repo.loginWithDeviceKey(device.key);
+      if (data == null) await _bio.forget(device.userId);
     } catch (_) {
-      data = null;
+      if (!mounted) return;
+      setState(() => _bioLoading = false);
+      return _setError('login.connectionProblem');
     }
     if (!mounted) return;
     setState(() => _bioLoading = false);
     if (data == null) {
-      SuperadminAudit.loginFailed(userId, 'biometric_user_not_found');
-      _setError('login.invalidCredentials');
+      SuperadminAudit.loginFailed(device.userId, 'biometric_user_not_found');
+      _setError('biometric.notRegistered');
       return;
     }
     final row = SuperAdminRow.fromJson(data);

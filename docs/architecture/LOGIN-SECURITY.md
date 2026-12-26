@@ -39,8 +39,6 @@ Backups: `backup-export` does not include the `private` schema. After step 5, us
 
 Checks: `supabase/tests/login_security.sql`, on a local or staging database.
 
-## Still open (phase 2)
+## Phase 2
 
-Most tables still have `USING (true)` policies. Anyone with the public API key can read and change their rows, including visitors and finance, and can still overwrite a password or add an admin. OTP and fingerprint logins, and the email password reset, are also checked only in the client.
-
-Closing this needs the server to know who is calling: give each login a real Supabase session, then replace the open policies with ones limited to the caller's society and role.
+This phase alone leaves the tables readable and writable with the public API key. [TABLE-ACCESS.md](./TABLE-ACCESS.md) closes them, and moves the phone, fingerprint and reset checks into the database too.

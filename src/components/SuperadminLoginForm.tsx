@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react';
 import { Crown, Eye, EyeOff, Fingerprint, Loader2, Shield } from 'lucide-react';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
-import { loginErrorKey, loginSuperadmin, verifySuperadminTotp, type SuperadminLoginRow } from '@/lib/appLogin';
+import { loginErrorKey, loginSuperadmin, verifySuperadminTotp, loginWithDeviceKey, type SuperadminLoginRow } from '@/lib/appLogin';
+import { ensureDeviceSession } from '@/lib/deviceSession';
 import { useBiometric } from '@/hooks/useBiometric';
 import { auditLoginSuccess, auditLoginFailed } from '@/lib/auditLogger';
 import {
@@ -106,8 +107,8 @@ const SuperadminLoginForm = ({ onLogin, onBack, variant = 'full' }: Props) => {
       setError(t('biometric.notRegistered'));
       return;
     }
-    const { data, error: qErr } = await supabase.from('super_admins').select('*').eq('id', result.userId).maybeSingle();
-    if (qErr || !data) {
+    const data = (await loginWithDeviceKey<SuperadminLoginRow>('superadmin', result.key)).row;
+    if (!data) {
       auditLoginFailed('superadmin', result.userId, 'biometric_user_not_found');
       setError(t('login.invalidCredentials'));
       return;
@@ -217,6 +218,7 @@ const SuperadminLoginForm = ({ onLogin, onBack, variant = 'full' }: Props) => {
       return;
     }
     setLoading(true);
+    await ensureDeviceSession();
     const { data, error: fnErr } = await supabase.functions.invoke('superadmin-recovery-verify', {
       body: { username: recoveryUsername.trim().toUpperCase(), code },
     });

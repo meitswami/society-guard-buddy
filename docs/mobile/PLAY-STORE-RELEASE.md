@@ -18,6 +18,11 @@ To update an existing Play listing in place, the new app must match it in two wa
 If you would rather start a **new listing**, set the GitHub variable `ANDROID_APPLICATION_ID` to a new package name and create a new app in Play Console.
 
 ## B. Create the upload keystore (once)
+**Windows:** run [`mobile/tool/make-upload-key.ps1`](../../mobile/tool/make-upload-key.ps1). It creates the key and certificate in `Documents\Kutumbika-upload-key` and helps you save the four GitHub secrets.
+```powershell
+powershell -ExecutionPolicy Bypass -File mobile\tool\make-upload-key.ps1
+```
+**Linux:**
 ```bash
 keytool -genkeypair -v -keystore upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
 keytool -export -rfc -keystore upload-keystore.jks -alias upload -file upload_certificate.pem   # for "upload key reset"

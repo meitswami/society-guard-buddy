@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useStore } from '@/store/useStore';
-import { supabase } from '@/integrations/supabase/client';
-import { loginErrorKey, loginGuard } from '@/lib/appLogin';
+import { loginErrorKey, loginGuard, loginGuardByPhone, loginWithDeviceKey, type GuardLoginRow } from '@/lib/appLogin';
+import { endServerSession } from '@/lib/deviceSession';
 import { Shield, Eye, EyeOff, Fingerprint, Phone } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageToggle from '@/components/LanguageToggle';
@@ -13,7 +13,6 @@ import { checkSocietyGeofence } from '@/lib/geofenceUtils';
 import OTPLoginFlow from '@/components/OTPLoginFlow';
 import PasswordResetFlow from '@/components/PasswordResetFlow';
 import { LoginFooter } from '@/components/LoginFooter';
-import { findGuardForOtpLogin } from '@/lib/guardOtpLogin';
 import GuardLoginPreview from '@/components/GuardLoginPreview';
 
 interface Props {
@@ -42,6 +41,7 @@ const LoginPage = ({ societyId, onSwitchToResident }: Props) => {
   const checkGeofence = async (): Promise<boolean> => {
     const result = await checkSocietyGeofence(societyId, 'strict');
     if (result.ok) return true;
+    void endServerSession();
     if (result.reason === 'outside') {
       setError(`${t('admin.geofenceBlocked')} (${Math.round(result.distanceM!)}m away)`);
     } else {
@@ -50,18 +50,14 @@ const LoginPage = ({ societyId, onSwitchToResident }: Props) => {
     return false;
   };
 
-  const handleOtpVerified = async (phone: string) => {
+  const handleOtpVerified = async () => {
     setError('');
-    const lookup = await findGuardForOtpLogin(phone, societyId);
-    if (!lookup.ok) {
-      if (lookup.reason === 'password_mode') {
-        setError(t('login.guardOtpPasswordMode'));
-      } else {
-        setError(t('login.guardOtpPhoneNotRegistered'));
-      }
+    const result = await loginGuardByPhone(societyId);
+    if (result.status !== 'ok') {
+      setError(t(result.status === 'invalid' ? 'login.guardOtpPhoneNotRegistered' : loginErrorKey(result.status)));
       return;
     }
-    const guard = lookup.guard;
+    const guard = result.row;
 
     setLoading(true);
     setError(t('admin.gettingLocation'));
@@ -90,11 +86,6 @@ const LoginPage = ({ societyId, onSwitchToResident }: Props) => {
     setError('');
     if (!guardId || !password) { setError(t('login.enterBoth')); return; }
     setLoading(true);
-    setError(t('admin.gettingLocation'));
-    const withinFence = await checkGeofence();
-    if (!withinFence) { setLoading(false); return; }
-    setError('');
-
     const result = await loginGuard(societyId, guardId, password);
     const guardData = result.row;
     if (!guardData) {
@@ -103,6 +94,11 @@ const LoginPage = ({ societyId, onSwitchToResident }: Props) => {
       setLoading(false);
       return;
     }
+
+    setError(t('admin.gettingLocation'));
+    const withinFence = await checkGeofence();
+    if (!withinFence) { setLoading(false); return; }
+    setError('');
 
     setSocietyId(societyId);
     await loadGuards();
@@ -121,8 +117,8 @@ const LoginPage = ({ societyId, onSwitchToResident }: Props) => {
     setError('');
     const result = await authenticate('guard');
     if (!result) { setError(t('biometric.notRegistered')); return; }
-    const { data } = await supabase.from('guards').select('*').eq('id', result.userId).single();
-    if (!data || data.society_id !== societyId) { setError(t('login.invalidCredentials')); return; }
+    const data = (await loginWithDeviceKey<GuardLoginRow>('guard', result.key)).row;
+    if (!data || data.society_id !== societyId) { void endServerSession(); setError(t('login.invalidCredentials')); return; }
 
     setSocietyId(societyId);
     await loadGuards();

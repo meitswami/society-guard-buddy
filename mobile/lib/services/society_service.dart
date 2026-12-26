@@ -63,25 +63,16 @@ Future<List<T>> fetchListWithRetry<T>(
   throw lastError ?? const SocietyLoadException('Could not load societies');
 }
 
-/// Port of `src/lib/societiesLogin.ts` plus the flat lookups the login screens need.
+/// Port of `src/lib/societiesLogin.ts`: what the login screen may know before anyone logged in.
 class SocietyService {
   SupabaseClient get _db => SupabaseBootstrap.client;
-
-  /// Active societies (id, name, logo) — empty when Supabase is not configured.
-  Future<List<SocietyRow>> fetchActiveSocieties() async {
-    if (!Env.isConfigured) return const [];
-
-    final rows = await _db.from('societies').select('id, name, logo_url').eq('is_active', true).order('name', ascending: true);
-
-    return (rows as List).map((r) => SocietyRow.fromRow(Map<String, dynamic>.from(r as Map))).toList();
-  }
 
   /// Web `fetchActiveSocietiesByName`: active societies A–Z. Throws when the request fails,
   /// so callers can show an error instead of an empty list.
   Future<List<SocietyRow>> fetchActiveSocietiesByName() async {
     if (!Env.isConfigured) return const [];
     try {
-      final rows = await _db.from('societies').select('id, name').eq('is_active', true).order('name', ascending: true);
+      final rows = await _db.rpc('app_login_societies');
       return (rows as List).map((r) => SocietyRow.fromRow(Map<String, dynamic>.from(r as Map))).toList();
     } on PostgrestException catch (e) {
       throw SocietyLoadException(e.message.isNotEmpty ? e.message : 'Could not load societies');
@@ -103,29 +94,8 @@ class SocietyService {
   /// Flats of a society for the login flat picker (`id, flat_number`, ordered by flat number).
   Future<List<FlatRow>> fetchLoginFlats(String societyId) async {
     if (!Env.isConfigured) return const [];
-    final rows = await _db.from('flats').select('id, flat_number').eq('society_id', societyId).order('flat_number', ascending: true);
+    final rows = await _db.rpc('app_login_flats', params: {'p_society_id': societyId});
     return (rows as List).map((r) => FlatRow.fromRow(Map<String, dynamic>.from(r as Map))).toList();
-  }
-
-  /// Ids of every flat in the society (`flats.select('id').eq('society_id', …)`).
-  Future<List<String>> fetchSocietyFlatIds(String societyId) async {
-    if (!Env.isConfigured) return const [];
-    final rows = await _db.from('flats').select('id').eq('society_id', societyId);
-    return (rows as List).map((r) => (r as Map)['id'] as String).toList();
-  }
-
-  /// Web `getResidentByPhoneInSociety`: the `resident_users` row for this phone in any flat
-  /// of the society (null when none — or when the phone is on several flats, like web
-  /// `maybeSingle()` returning no data).
-  Future<Map<String, dynamic>?> getResidentByPhoneInSociety(String phone, String societyId) async {
-    final ids = await fetchSocietyFlatIds(societyId);
-    if (ids.isEmpty) return null;
-    try {
-      final row = await _db.from('resident_users').select('*').eq('phone', phone).inFilter('flat_id', ids).maybeSingle();
-      return row == null ? null : Map<String, dynamic>.from(row);
-    } on PostgrestException {
-      return null;
-    }
   }
 
   /// Society display name (falls back to empty when unknown).

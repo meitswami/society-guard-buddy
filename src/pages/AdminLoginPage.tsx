@@ -3,8 +3,8 @@ import { Shield, Eye, EyeOff, Fingerprint } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageToggle from '@/components/LanguageToggle';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { supabase } from '@/integrations/supabase/client';
-import { loginAdmin, loginErrorKey } from '@/lib/appLogin';
+import { loginAdmin, loginErrorKey, loginWithDeviceKey, type AdminLoginRow } from '@/lib/appLogin';
+import { endServerSession } from '@/lib/deviceSession';
 import { useStore } from '@/store/useStore';
 import { useBiometric } from '@/hooks/useBiometric';
 import { auditLoginFailed, auditBiometricLogin } from '@/lib/auditLogger';
@@ -68,12 +68,9 @@ const AdminLoginPage = ({ societyId, onLogin, onBack }: Props) => {
     setError('');
     const result = await authenticate('admin');
     if (!result) { setError(t('biometric.notRegistered')); return; }
-    const { data } = await supabase
-      .from('admins')
-      .select('*, society_roles(permissions, slug, role_name)')
-      .eq('id', result.userId)
-      .single();
+    const data = (await loginWithDeviceKey<AdminLoginRow>('admin', result.key)).row;
     if (!data || data.society_id !== societyId) {
+      void endServerSession();
       auditLoginFailed('admin', result.userId, 'biometric_user_not_found');
       setError(t('login.invalidCredentials'));
       return;

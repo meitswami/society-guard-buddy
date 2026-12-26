@@ -11,6 +11,7 @@ when version tags are published.
 ### Security
 
 - **Server-side login**: passwords are stored as bcrypt hashes and checked in the database, with a limit on wrong attempts. Admins can reset but no longer view passwords. Follow the rollout order in [docs/architecture/LOGIN-SECURITY.md](./docs/architecture/LOGIN-SECURITY.md). Migration `20261226150000`.
+- **Closed tables**: every login gets a server session, and each table is limited to the caller's role and society. OTP, fingerprint login, joining a flat and password reset are now decided in the database. The tables stay open until `private.lock_tables()` is run. Follow the rollout order in [docs/architecture/TABLE-ACCESS.md](./docs/architecture/TABLE-ACCESS.md). Migration `20261226190000`.
 
 ### Added
 

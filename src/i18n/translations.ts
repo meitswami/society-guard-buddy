@@ -126,6 +126,10 @@ const translations: Record<string, Record<Lang, string>> = {
   },
   'login.pickFlatFirst': { en: 'Select your flat to continue.', hi: 'जारी रखने के लिए अपना फ्लैट चुनें।' },
   'login.adminUsePassword': { en: 'Admins sign in with Admin ID and password below (not OTP).', hi: 'प्रशासक पहचान और कूटशब्द से प्रवेश करें (ओटीपी नहीं)।' },
+  'login.onboard.askAdmin': {
+    en: 'This phone is not registered for this flat. Ask your administrator to add it, or log in with the flat password.',
+    hi: 'यह फोन इस फ्लैट के लिए दर्ज नहीं है। प्रशासक से इसे जोड़ने को कहें, या फ्लैट के पासवर्ड से प्रवेश करें।',
+  },
   'login.onboard.phoneOtherFlat': {
     en: 'This phone is already linked to another flat in this society. Pick that flat or contact the administrator.',
     hi: 'यह फोन इस सोसाइटी में किसी दूसरे फ्लैट से जुड़ा है। सही फ्लैट चुनें या प्रशासक से संपर्क करें।',

@@ -69,17 +69,14 @@ export async function registerFcmWebUser(opts: FcmWebUserOpts): Promise<void> {
     });
     if (!token) return;
 
-    const { error } = await supabase.from('fcm_web_tokens').upsert(
-      {
-        token,
-        user_type: opts.userType,
-        app_user_id: opts.userId,
-        flat_number: opts.flatNumber ?? null,
-        society_id: opts.societyId ?? null,
-      },
-      { onConflict: 'token' },
-    );
-    if (error) console.warn('[FCM] token upsert failed:', error.message);
+    const { error } = await supabase.rpc('app_register_push_token' as never, {
+      p_token: token,
+      p_user_type: opts.userType,
+      p_user_id: opts.userId,
+      p_flat_number: opts.flatNumber ?? null,
+      p_society_id: opts.societyId ?? null,
+    } as never);
+    if (error) console.warn('[FCM] token registration failed:', error.message);
   } catch (e) {
     console.warn('[FCM] registerFcmWebUser:', e);
   }

@@ -137,35 +137,32 @@ class PushNotificationService {
 
       final payload = switch (session) {
         SessionResident(:final societyId, :final resident) => {
-            'token': token,
-            'user_type': 'resident',
-            'app_user_id': resident.id,
-            'flat_number': resident.flatNumber,
-            'society_id': societyId,
+            'p_token': token,
+            'p_user_type': 'resident',
+            'p_user_id': resident.id,
+            'p_flat_number': resident.flatNumber,
+            'p_society_id': societyId,
           },
         SessionGuard(:final societyId, :final guard) => {
-            'token': token,
-            'user_type': 'guard',
-            'app_user_id': guard.guardId,
-            'flat_number': null,
-            'society_id': societyId,
+            'p_token': token,
+            'p_user_type': 'guard',
+            'p_user_id': guard.guardId,
+            'p_flat_number': null,
+            'p_society_id': societyId,
           },
         SessionAdmin(:final societyId, :final admin) => {
-            'token': token,
-            'user_type': 'admin',
-            'app_user_id': admin.id,
-            'flat_number': null,
-            'society_id': societyId,
+            'p_token': token,
+            'p_user_type': 'admin',
+            'p_user_id': admin.id,
+            'p_flat_number': null,
+            'p_society_id': societyId,
           },
         _ => null,
       };
 
       if (payload == null) return;
 
-      await SupabaseBootstrap.client.from('fcm_web_tokens').upsert(
-            payload,
-            onConflict: 'token',
-          );
+      await SupabaseBootstrap.client.rpc('app_register_push_token', params: payload);
     } catch (e) {
       debugPrint('[FCM] register failed: $e');
     }

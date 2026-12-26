@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useStore } from '@/store/useStore';
 import { supabase } from '@/integrations/supabase/client';
+import { endServerSession, isStillLoggedIn } from '@/lib/deviceSession';
 import { readPersistedSession, writePersistedSession, clearPersistedSession } from '@/lib/appSession';
 import type { TabType } from '@/types';
 import { permissionsFromAdminJoin, type AdminPanelPermissions } from '@/lib/adminPermissions';
@@ -82,6 +83,11 @@ const AppContent = () => {
     (async () => {
       const s = readPersistedSession();
       if (!s) {
+        if (!cancelled) setSessionChecked(true);
+        return;
+      }
+      if (!(await isStillLoggedIn(s.role))) {
+        clearPersistedSession();
         if (!cancelled) setSessionChecked(true);
         return;
       }
@@ -210,6 +216,7 @@ const AppContent = () => {
         <SuperadminDashboard
           superadmin={superadminUser}
           onLogout={() => {
+            void endServerSession();
             clearPersistedSession();
             setSuperadminUser(null);
             setUserMode('choosing');
@@ -227,6 +234,7 @@ const AppContent = () => {
         <AdminDashboard
           admin={adminUser}
           onLogout={() => {
+            void endServerSession();
             clearPersistedSession();
             setAdminUser(null);
             setSocietyId(null);
@@ -244,6 +252,7 @@ const AppContent = () => {
         <ResidentDashboard
           resident={residentUser}
           onLogout={() => {
+            void endServerSession();
             clearPersistedSession();
             setResidentUser(null);
             setSocietyId(null);
