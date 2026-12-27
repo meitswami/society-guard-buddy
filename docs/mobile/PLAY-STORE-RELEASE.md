@@ -14,6 +14,7 @@ To update an existing Play listing in place, the new app must match it in two wa
    - **Play App Signing is off.** You need the original keystore from AppMySite. Ask their support for the `.jks` and passwords.
 3. **Higher version code.** Find the current versionCode under *Release → Production → release details*.
    Set the GitHub variable `ANDROID_VERSION_CODE_BASE` higher than it (e.g. current 12 → base 100). CI uses `base + run number`.
+   The version name people see is `version:` in `mobile/pubspec.yaml`. It starts at 2.0.0, because the AppMySite app was 1.10.6.
 
 If you would rather start a **new listing**, set the GitHub variable `ANDROID_APPLICATION_ID` to a new package name and create a new app in Play Console.
 
@@ -50,6 +51,8 @@ Store the `.jks` and passwords somewhere safe. Losing them means another key res
   - Notifications.
   - Biometric: app lock.
 - Target audience: adults (society residents/staff). Contains no ads.
+- App access: every screen is behind a login, so give the reviewers an admin, a guard and a resident login of a demo society, in English. They must be ID and password logins that keep working: reviewers can't receive an SMS code ([requirements](https://support.google.com/googleplay/android-developer/answer/15748846)).
+- Target API level: updates must target Android 16 (API 36) or higher ([requirement](https://support.google.com/googleplay/android-developer/answer/11926878)). Flutter 3.47.5 does so by default.
 
 ### Paid society signup
 Google Play and the App Store do not allow an app to sell this kind of digital service through an outside payment page ([Google](https://support.google.com/googleplay/android-developer/answer/10281818), [Apple 3.1.1 and 3.1.3](https://developer.apple.com/app-store/review/guidelines/)). The app therefore only lets existing societies log in, and shows no signup, price or link to it. Societies sign up on the website.
