@@ -1,4 +1,5 @@
 export type {
+  ReportSortDef,
   ReportDefinition,
   ReportRequest,
   ReportResult,

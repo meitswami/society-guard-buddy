@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Home, Eye, EyeOff, Fingerprint, Phone } from 'lucide-react';
+import OTPLoginFlow from '@/components/OTPLoginFlow';
+import PasswordResetFlow from '@/components/PasswordResetFlow';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageToggle from '@/components/LanguageToggle';
 import { useLanguage } from '@/i18n/LanguageContext';
