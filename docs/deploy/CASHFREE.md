@@ -5,6 +5,7 @@ A new society pays ₹8,500 on `/society-signup`. This is the only online paymen
 1. `cashfree-init-order` saves the signup and creates an order at Cashfree.
 2. The web page or the mobile app opens `/society-signup/pay`, which starts Cashfree's checkout. The mobile app opens the
    same page in an in-app browser, because Cashfree only allows checkout from an approved website.
+   Store builds hide the signup (docs/mobile/PLAY-STORE-RELEASE.md), so there it happens on the website only.
 3. After payment, Cashfree calls `cashfree-webhook` and sends the customer to `/society-signup/status`.
 4. The webhook and the status page each ask Cashfree for the real state of the order. When it is `PAID`, the society, its
    roles and its admin are created, once.
