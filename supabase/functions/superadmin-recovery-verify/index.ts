@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { callerUid } from '../_shared/caller.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -38,6 +39,15 @@ Deno.serve(async (req) => {
       })
     }
 
+    const attempts = `recovery:${admin.id}`
+    const { data: mayTry } = await supabase.rpc('app_service_attempt', { p_key: attempts })
+    if (mayTry === false) {
+      return new Response(JSON.stringify({ error: 'Too many attempts. Try again in 15 minutes.' }), {
+        status: 429,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
     const { data: challenge, error: chErr } = await supabase
       .from('superadmin_recovery_challenges')
       .select('*')
@@ -46,6 +56,7 @@ Deno.serve(async (req) => {
       .gt('expires_at', new Date().toISOString())
       .maybeSingle()
 
+    await supabase.rpc('app_service_attempt', { p_key: attempts, p_ok: Boolean(challenge) })
     if (chErr || !challenge) {
       return new Response(JSON.stringify({ error: 'Invalid or expired code' }), {
         status: 401,
@@ -54,6 +65,8 @@ Deno.serve(async (req) => {
     }
 
     await supabase.from('superadmin_recovery_challenges').delete().eq('id', challenge.id)
+    const uid = await callerUid(req, supabase)
+    if (uid) await supabase.rpc('app_service_start_superadmin', { p_uid: uid, p_id: admin.id })
 
     return new Response(
       JSON.stringify({

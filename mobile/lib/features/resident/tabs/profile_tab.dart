@@ -8,6 +8,7 @@ import '../data/member_rules.dart';
 import '../data/resident_models.dart';
 import '../data/resident_repository.dart';
 import '../state/resident_controllers.dart';
+import '../widgets/delete_account_card.dart';
 import '../widgets/resident_i18n.dart';
 import '../widgets/resident_widgets.dart';
 
@@ -398,6 +399,10 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
               margin: const EdgeInsets.only(bottom: 16),
               padding: EdgeInsets.zero,
               child: BiometricSettingsTile(session: widget.session),
+            ),
+            CardSection(
+              margin: const EdgeInsets.only(bottom: 16),
+              child: DeleteAccountCard(session: widget.session),
             ),
             AppButton.destructive(
                 label: context.t('swal.confirmLogoutUser'), icon: Icons.logout, onPressed: widget.onLogout),

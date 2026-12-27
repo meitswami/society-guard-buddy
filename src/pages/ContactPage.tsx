@@ -58,6 +58,10 @@ const ContactPage = () => {
           See also{" "}
           <Link to="/privacy" className="text-primary underline underline-offset-4 hover:text-primary/90">
             Privacy Policy
+          </Link>
+          ,{" "}
+          <Link to="/refunds" className="text-primary underline underline-offset-4 hover:text-primary/90">
+            Refund and Cancellation Policy
           </Link>{" "}
           and{" "}
           <Link to="/terms" className="text-primary underline underline-offset-4 hover:text-primary/90">

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkCaller } from "../_shared/caller.ts";
 import { SignJWT, importPKCS8 } from "https://deno.land/x/jose@v5.2.3/index.ts";
 
 const corsHeaders = {
@@ -117,6 +118,10 @@ serve(async (req) => {
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+    const body = await req.json();
+    const caller = await checkCaller(req, supabase, SUPABASE_SERVICE_ROLE_KEY, body, ["admin", "guard"]);
+    if (caller instanceof Response) return caller;
+
     const {
       title,
       message,
@@ -130,7 +135,7 @@ serve(async (req) => {
       sound_custom_url,
       kind,
       data: extraData,
-    } = await req.json();
+    } = body;
 
     if (!title || !message) {
       return new Response(JSON.stringify({ error: "Title and message required" }), {

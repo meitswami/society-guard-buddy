@@ -17,7 +17,7 @@ class DeleteAccountScreen extends StatelessWidget {
       title: context.tr('Delete Account', 'खाता हटाएँ'),
       children: [
         const EnglishOnlyNote(),
-        LegalText('', foreground: true, spans: [legalStrong(context, 'Last updated:'), const TextSpan(text: ' April 14, 2026')]),
+        LegalText('', foreground: true, spans: [legalStrong(context, 'Last updated:'), const TextSpan(text: ' December 27, 2026')]),
         LegalText('This page is for account deletion requests for ',
             spans: [
               legalStrong(context, 'Kutumbika'),
@@ -28,10 +28,10 @@ class DeleteAccountScreen extends StatelessWidget {
             bottom: 20),
         LegalSection(title: 'How to request account deletion', children: [
           LegalList(ordered: true, items: [
-            const [TextSpan(text: 'Open the app and sign in using your registered account.')],
+            const [TextSpan(text: 'Open the mobile app and sign in using your registered account.')],
             const [
               TextSpan(
-                  text: 'Go to your profile/settings screen and choose account deletion request, or contact your society administrator.'),
+                  text: 'Residents: open Profile and tap “Request account deletion”. Guards and administrators: contact your society administrator.'),
             ],
             [
               const TextSpan(text: 'If you cannot access the app, submit a request from the '),

@@ -56,8 +56,8 @@ jobs:
       - name: Build
         if: steps.cfg.outputs.enabled == 'true'
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://cyydprpucjeiscetrdfa.supabase.co' }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_-9PSPhlInfvWAMI1wqPmuA_-1uymv0_' }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://kutumbika-api.brandzaha.in' }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzk4MzAwMDU5LCJleHAiOjE5NTU5ODAwNTl9.g78coURbSpePPN2v6SpjYBLLj9oEhQe2ucxHdjwiSYY' }}
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY || 'AIzaSyDUS7lWHwUcMxtOHFTX-o6zslav7t090d0' }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN || 'kutumbika-5ce7d.firebaseapp.com' }}
           VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID || 'kutumbika-5ce7d' }}
@@ -94,9 +94,9 @@ jobs:
           # Atomic switch: build the symlink beside `current`, then rename over it.
           $SSH "$VPS_USER@$VPS_HOST" "cd '$ROOT' && ln -sfn 'releases/$RELEASE' current.next && mv -Tf current.next current && ls -1dt releases/*/ | tail -n +6 | xargs -r rm -rf"
           echo "Deployed release $RELEASE"
-          # Database kit and Edge Functions, outside the public web folder. They only take effect when someone runs
+          # Database kit, Edge Functions and database changes, outside the public web folder. They only take effect when someone runs
           # kutumbika-supabase.sh on the server (docs/deploy/SUPABASE-SELF-HOST.md).
-          rsync -azR --delete -e "$SSH" deploy/supabase supabase/functions "$VPS_USER@$VPS_HOST:$ROOT/backend/"
+          rsync -azR --delete -e "$SSH" deploy/supabase supabase/functions supabase/migrations "$VPS_USER@$VPS_HOST:$ROOT/backend/"
 
       - name: Health check
         if: steps.cfg.outputs.enabled == 'true'
