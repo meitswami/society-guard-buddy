@@ -214,6 +214,19 @@ CREATE TRIGGER drop_login_secret AFTER DELETE ON public.resident_users
 CREATE TRIGGER drop_login_secret AFTER DELETE ON public.super_admins
   FOR EACH ROW EXECUTE FUNCTION private.drop_login_secret('superadmin');
 
+-- A paid signup carries the new admin's password until the society is created; not longer.
+CREATE FUNCTION private.drop_signup_password()
+RETURNS trigger LANGUAGE plpgsql SET search_path = ''
+AS $$
+BEGIN
+  NEW.admin_password := NULL;
+  RETURN NEW;
+END;
+$$;
+CREATE TRIGGER drop_signup_password BEFORE INSERT OR UPDATE ON public.society_signups
+  FOR EACH ROW WHEN (NEW.status = 'provisioned' AND NEW.admin_password IS NOT NULL)
+  EXECUTE FUNCTION private.drop_signup_password();
+
 -- Existing rows: a no-op write sends each one through the triggers.
 UPDATE public.admins SET password = password;
 UPDATE public.guards SET password = password;
@@ -439,6 +452,9 @@ BEGIN
   UPDATE public.resident_users SET password = '';
   UPDATE public.super_admins SET password = '',
     totp_secret = CASE WHEN COALESCE(totp_secret, '') <> '' THEN 'configured' END;
+  -- Signups that are finished or were abandoned; one still being paid keeps its password.
+  UPDATE public.society_signups SET admin_password = NULL
+  WHERE admin_password IS NOT NULL AND (status = 'provisioned' OR created_at < now() - interval '7 days');
 END;
 $$;
 REVOKE ALL ON FUNCTION private.retire_plaintext_credentials() FROM PUBLIC, anon, authenticated;
