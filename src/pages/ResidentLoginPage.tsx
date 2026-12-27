@@ -3,14 +3,19 @@ import { Home, Eye, EyeOff, Fingerprint, Phone } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageToggle from '@/components/LanguageToggle';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { supabase } from '@/integrations/supabase/client';
-import { loginErrorKey, loginResident } from '@/lib/appLogin';
+import {
+  loginErrorKey,
+  loginResident,
+  loginResidentByPhone,
+  loginWithDeviceKey,
+  type ResidentLoginRow,
+} from '@/lib/appLogin';
+import { endServerSession } from '@/lib/deviceSession';
 import { useBiometric } from '@/hooks/useBiometric';
 import { auditLoginFailed } from '@/lib/auditLogger';
 import { completeLoginSession, completeBiometricLoginSession } from '@/lib/loginSession';
 import { useStore } from '@/store/useStore';
 import { LoginFooter } from '@/components/LoginFooter';
-import { getResidentByPhoneInSociety } from '@/lib/societiesLogin';
 
 interface Props {
   societyId: string;
@@ -33,8 +38,8 @@ const ResidentLoginPage = ({ societyId, onLogin, onSwitchToGuard }: Props) => {
 
   useEffect(() => { isAvailable().then(setBioAvailable); }, []);
 
-  const handleOtpVerified = async (verifiedPhone: string) => {
-    const data = await getResidentByPhoneInSociety(verifiedPhone, societyId);
+  const handleOtpVerified = async () => {
+    const data = (await loginResidentByPhone(societyId, null)).row;
     if (!data) { setError('No resident account found for this phone in this society. Contact your admin.'); return; }
     completeLoginSession({
       userType: 'resident',
@@ -71,10 +76,9 @@ const ResidentLoginPage = ({ societyId, onLogin, onSwitchToGuard }: Props) => {
     setError('');
     const result = await authenticate('resident');
     if (!result) { setError(t('biometric.notRegistered')); return; }
-    const { data } = await supabase.from('resident_users').select('*').eq('id', result.userId).single();
+    const data = (await loginWithDeviceKey<ResidentLoginRow>('resident', result.key)).row;
     if (!data) { auditLoginFailed('resident', result.userId, 'biometric_user_not_found'); setError(t('login.invalidCredentials')); return; }
-    const { data: flat } = await supabase.from('flats').select('society_id').eq('id', data.flat_id).single();
-    if (flat?.society_id !== societyId) { setError(t('login.invalidCredentials')); return; }
+    if (data.society_id !== societyId) { void endServerSession(); setError(t('login.invalidCredentials')); return; }
     completeBiometricLoginSession({
       userType: 'resident',
       userId: data.id,

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/env.dart';
+import '../../core/supabase/device_session.dart';
 import '../../core/ui/ui.dart';
 import '../../models/biometric_enrollment.dart';
 import '../../models/flat_row.dart';
@@ -17,7 +18,6 @@ import '../../services/biometric_login_service.dart';
 import '../../services/biometric_service.dart';
 import '../../services/guard_session_service.dart';
 import '../../services/login_remember.dart';
-import '../../services/resident_login_service.dart';
 import '../../services/society_service.dart';
 import '../public/data/society_signup_service.dart';
 import '../public/public_nav.dart';
@@ -47,7 +47,6 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _societyService = SocietyService();
   final _auth = AuthService();
-  final _residentLogin = ResidentLoginService();
   final _guardSessions = GuardSessionService();
   late final LoginSocietiesController _societies = LoginSocietiesController(service: _societyService);
   AppLifecycleListener? _lifecycle;
@@ -231,6 +230,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<bool> _withinFence() async {
     final result = await checkSocietyGeofence(_societyId, GeofencePolicy.permissive);
+    // The guard was already logged in on the server to read the allowed area.
+    if (!result.ok) await DeviceSession.end();
     return result.ok;
   }
 
@@ -264,62 +265,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     try {
       if (role == LoginRole.guard) {
-        final lookup = await _residentLogin.lookupGuardForOtp(normalized, _societyId);
+        final reply = await _auth.loginGuardByPhone(_societyId);
         if (!mounted) return;
-        switch (lookup) {
-          case GuardOtpNotFound(:final reason):
-            return _fail(context
-                .t(reason == GuardOtpFailureReason.passwordMode ? 'login.guardOtpPasswordMode' : 'login.guardOtpPhoneNotRegistered'));
-          case GuardOtpFound(:final guard):
-            if (!await _withinFence()) {
-              if (mounted) _failKey('admin.geofenceBlocked');
-              return;
-            }
-            final session = guard.toSession();
-            final shiftId = await _guardSessions.establishGuardSession(societyId: _societyId, guard: session);
-            if (!mounted) return;
-            if (shiftId == null) return _failKey('login.invalidCredentials');
-            AuthAudit.loginSuccess('guard', guard.guardId, guard.name, method: 'otp', societyId: _societyId);
-            _persist({'societyId': _societyId, 'role': 'guard', 'phone': normalized});
-            await _enterGuard(session, shiftId);
-            return;
+        final row = reply.row;
+        if (row == null) {
+          return _failKey(reply.status == 'invalid' ? 'login.guardOtpPhoneNotRegistered' : loginErrorKey(reply.status));
         }
-      }
-
-      if (_flatId.isEmpty) return _failKey('login.pickFlatFirst');
-
-      final otherFlat = await _residentLogin.otherFlatForPhone(phone: normalized, societyId: _societyId);
-      if (!mounted) return;
-      if (otherFlat != null && otherFlat != _flatId) return _failKey('login.onboard.phoneOtherFlat');
-
-      final row = await _societyService.getResidentByPhoneInSociety(normalized, _societyId);
-      if (!mounted) return;
-      if (row != null) {
-        final resident = ResidentUser.fromRow(row);
-        if (resident.flatId != _flatId) return _failKey('login.onboard.phoneOtherFlat');
-        AuthAudit.loginSuccess('resident', resident.id, resident.name, method: 'otp', societyId: _societyId);
-        _persist({'societyId': _societyId, 'role': 'resident', 'flatId': _flatId, 'phone': normalized});
-        await _enterResident(resident);
+        if (!await _withinFence()) {
+          if (mounted) _failKey('admin.geofenceBlocked');
+          return;
+        }
+        final guard = AuthService.guardFromRow(row).session;
+        final shiftId = await _guardSessions.establishGuardSession(societyId: _societyId, guard: guard);
+        if (!mounted) return;
+        if (shiftId == null) return _failKey('login.invalidCredentials');
+        AuthAudit.loginSuccess('guard', guard.guardId, guard.name, method: 'otp', societyId: _societyId);
+        _persist({'societyId': _societyId, 'role': 'guard', 'phone': normalized});
+        await _enterGuard(guard, shiftId);
         return;
       }
 
-      final flat = _flats.where((f) => f.id == _flatId).firstOrNull;
-      if (flat == null) return _failKey('login.pickFlatFirst');
-      await _onboardAndEnter(phone: normalized, flatNumber: flat.flatNumber, method: 'otp');
+      if (_flatId.isEmpty) return _failKey('login.pickFlatFirst');
+      await _finishResident(await _auth.loginResidentByPhone(_societyId, _flatId), method: 'otp');
+    } on LoginLocked {
+      _failKey('login.tooManyAttempts');
     } catch (_) {
       _failKey('login.connectionProblem');
     }
   }
 
-  /// First-time login for the flat (web `completeResidentOtpOnboarding` + session).
-  Future<void> _onboardAndEnter({required String phone, required String flatNumber, required String method}) async {
-    final flatId = _flatId;
-    final onboarded = await ResidentOtpOnboarding.run(context, phone: phone, flatId: flatId, flatNumber: flatNumber);
-    if (onboarded == null || !mounted) return;
-    if (onboarded.openFamilyTab) await LoginRemember.setOpenFamilyTab();
-    final user = onboarded.user;
+  Future<void> _finishResident(LoginReply reply, {required String method}) async {
+    if (!mounted) return;
+    final result = await ResidentLoginFinisher.run(context, reply, joinFlat: _auth.joinFlat, onError: _failKey);
+    if (result == null || !mounted) return;
+    if (result.openFamilyTab) await LoginRemember.setOpenFamilyTab();
+    final user = result.user;
     AuthAudit.loginSuccess('resident', user.id, user.name, method: method, societyId: _societyId);
-    _persist({'societyId': _societyId, 'role': 'resident', 'flatId': flatId, 'phone': phone});
+    _persist({'societyId': _societyId, 'role': 'resident', 'flatId': user.flatId, 'phone': user.phone});
     await _enterResident(user);
   }
 
@@ -378,29 +360,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
         case LoginRole.resident:
           if (_flatId.isEmpty) return _failKey('login.pickFlatFirst');
-          var flatNumber = _flats.where((f) => f.id == _flatId).map((f) => f.flatNumber).firstOrNull ?? '';
-          if (flatNumber.isEmpty) flatNumber = await _auth.fetchFlatNumber(_flatId);
-
-          final otherFlat = await _residentLogin.otherFlatForPhone(phone: id, societyId: _societyId);
-          if (!mounted) return;
-          if (otherFlat != null && otherFlat != _flatId) return _failKey('login.onboard.phoneOtherFlat');
-
-          final (:resident, :newHouseholdMember) = await _auth.findResidentForPassword(
-              societyId: _societyId, flatId: _flatId, phone: id, password: password);
-          if (!mounted) return;
-          if (resident != null) {
-            AuthAudit.loginSuccess('resident', resident.id, resident.name, societyId: _societyId);
-            _persist({'societyId': _societyId, 'role': 'resident', 'flatId': _flatId, 'phone': id});
-            await _enterResident(resident);
-            return;
-          }
-
-          if (!newHouseholdMember) {
-            AuthAudit.loginFailed('resident', idRaw, societyId: _societyId);
-            return _failKey('login.invalidCredentials');
-          }
-          // Flat password is right but this phone has no login yet → same steps as OTP.
-          await _onboardAndEnter(phone: id, flatNumber: flatNumber, method: 'password');
+          final reply = await _auth.loginResident(societyId: _societyId, flatId: _flatId, phone: id, password: password);
+          if (reply.status == 'invalid') AuthAudit.loginFailed('resident', idRaw, societyId: _societyId);
+          await _finishResident(reply, method: 'password');
           return;
       }
     } on LoginLocked {
@@ -466,10 +428,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!mounted) return;
       if (!ok) return _fail(context.tr('Fingerprint sign-in cancelled', 'फ़िंगरप्रिंट प्रवेश रद्द किया गया'));
 
+      final reply = await _auth.loginWithDeviceKey(roleKey, picked.deviceKey);
+      if (!mounted) return;
+      final row = reply.row;
+      if (row == null) {
+        // The password changed, or the device was removed from the list: register it again.
+        await BiometricLoginService().removeEnrollment(picked.id);
+        return _failKey('biometric.notRegistered');
+      }
+
       if (role == LoginRole.guard) {
-        final guard = await _auth.fetchGuardByDbId(picked.userDbId);
-        if (!mounted) return;
-        if (guard == null || guard.societyId != _societyId) return _failKey('login.invalidCredentials');
+        final guard = AuthService.guardFromRow(row);
         if (!await _withinFence()) {
           if (mounted) _failKey('admin.geofenceBlocked');
           return;
@@ -482,13 +451,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return;
       }
 
-      final resident = await _auth.fetchResidentById(picked.userDbId);
-      if (!mounted) return;
-      if (resident == null) return _failKey('login.invalidCredentials');
-      final flatSociety = await _auth.fetchFlatSocietyId(resident.flatId);
-      if (!mounted) return;
-      if (flatSociety != _societyId) return _failKey('login.invalidCredentials');
-      if (resident.flatId != _flatId) return _failKey('login.onboard.phoneOtherFlat');
+      final resident = ResidentUser.fromRow(row);
+      if (resident.flatId != _flatId) {
+        await DeviceSession.end();
+        return _failKey('login.onboard.phoneOtherFlat');
+      }
       AuthAudit.biometricLogin('resident', resident.id, resident.name, societyId: _societyId);
       await _enterResident(resident);
     } catch (_) {

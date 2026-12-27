@@ -1,8 +1,10 @@
 import { supabase } from '@/integrations/supabase/client';
+import { ensureDeviceSession } from '@/lib/deviceSession';
 
 /**
  * Password checks run in the database (`app_*` functions, migration 20261226150000), so stored
- * passwords never reach the browser. See docs/architecture/LOGIN-SECURITY.md.
+ * passwords never reach the browser. A successful login also tells the database who this device
+ * now is. See docs/architecture/LOGIN-SECURITY.md and TABLE-ACCESS.md.
  */
 
 export type LoginStatus = 'ok' | 'invalid' | 'locked' | 'error';
@@ -17,7 +19,14 @@ export type AdminLoginRow = {
 
 export type GuardLoginRow = { id: string; guard_id: string; name: string; society_id: string | null };
 
-export type ResidentLoginRow = { id: string; name: string; phone: string; flat_id: string; flat_number: string };
+export type ResidentLoginRow = {
+  id: string;
+  name: string;
+  phone: string;
+  flat_id: string;
+  flat_number: string;
+  society_id: string;
+};
 
 export type SuperadminLoginRow = {
   id: string;
@@ -29,14 +38,20 @@ export type SuperadminLoginRow = {
   totp_secret: string | null;
 };
 
-type LoginResult<Row, Extra extends string = never> =
+/** What a phone without a login must still tell us before it can join a flat. */
+export type JoinStep = 'first_primary' | 'claim_primary' | 'new_member' | 'no_primary';
+
+type ResidentStatus = 'other_flat' | 'new_household_member' | 'ask_admin' | 'staff_no_app' | 'not_verified';
+
+export type LoginResult<Row, Extra extends string = never> =
   | { status: 'ok'; row: Row }
-  | { status: Exclude<LoginStatus, 'ok'> | Extra; row?: undefined; message?: string };
+  | { status: Exclude<LoginStatus, 'ok'> | Extra; row?: undefined; message?: string; step?: JoinStep; name?: string | null };
 
 async function callLogin<Row, Extra extends string = never>(
-  fn: 'app_login_admin' | 'app_login_guard' | 'app_login_resident' | 'app_login_superadmin' | 'app_verify_superadmin_totp',
+  fn: `app_login_${string}` | 'app_verify_superadmin_totp' | 'app_join_flat',
   args: Record<string, string | null>,
 ): Promise<LoginResult<Row, Extra>> {
+  await ensureDeviceSession();
   const { data, error } = await supabase.rpc(fn as never, args as never);
   if (error || !data) {
     console.error(`[${fn}]`, error);
@@ -51,17 +66,57 @@ export const loginAdmin = (societyId: string, adminId: string, password: string)
 export const loginGuard = (societyId: string, guardId: string, password: string) =>
   callLogin<GuardLoginRow>('app_login_guard', { p_society_id: societyId, p_guard_id: guardId, p_password: password });
 
+export type ResidentLoginResult = LoginResult<ResidentLoginRow, ResidentStatus>;
+
 /**
- * `new_household_member`: the flat's shared password is right, but this phone has no login yet.
+ * `new_household_member`: the flat's shared password is right, but this phone has no login yet;
+ * continue with finishResidentLogin. `other_flat`: the phone is registered on another flat.
  * Pass `flatId: null` to look the phone up in the whole society.
  */
 export const loginResident = (societyId: string, flatId: string | null, phone: string, password: string) =>
-  callLogin<ResidentLoginRow, 'new_household_member'>('app_login_resident', {
+  callLogin<ResidentLoginRow, ResidentStatus>('app_login_resident', {
     p_society_id: societyId,
     p_flat_id: flatId,
     p_phone: phone,
     p_password: password,
   });
+
+/** After `verifyPhoneOnServer`: logs in whoever owns the phone that was just verified. */
+export const loginGuardByPhone = (societyId: string) =>
+  callLogin<GuardLoginRow, 'password_mode' | 'not_verified'>('app_login_phone', { p_kind: 'guard', p_society_id: societyId });
+
+export const loginResidentByPhone = (societyId: string, flatId: string | null) =>
+  callLogin<ResidentLoginRow, ResidentStatus>('app_login_phone', {
+    p_kind: 'resident',
+    p_society_id: societyId,
+    p_flat_id: flatId,
+  });
+
+export type JoinDetails = {
+  p_name?: string;
+  p_gender?: string;
+  p_relation?: string;
+  p_id_front?: string;
+  p_id_back?: string;
+  p_police?: string;
+};
+
+export const joinFlat = (step: JoinStep, details: JoinDetails = {}) =>
+  callLogin<ResidentLoginRow, ResidentStatus>('app_join_flat', { p_action: step, ...details });
+
+/** Fingerprint login with the key this device got when the fingerprint was registered. */
+export const loginWithDeviceKey = <Row>(kind: 'admin' | 'guard' | 'resident' | 'superadmin', key: string) =>
+  callLogin<Row>('app_login_device', { p_kind: kind, p_key: key });
+
+/**
+ * Sends Firebase's signed proof that the SMS code was right to the server, which then trusts this
+ * device's phone number. Throws when the server does not accept it.
+ */
+export async function verifyPhoneOnServer(firebaseIdToken: string): Promise<void> {
+  if (!(await ensureDeviceSession())) throw new Error('no device session');
+  const { error } = await supabase.functions.invoke('verify-phone-login', { body: { id_token: firebaseIdToken } });
+  if (error) throw error;
+}
 
 export const loginSuperadmin = (username: string, password: string) =>
   callLogin<SuperadminLoginRow>('app_login_superadmin', { p_username: username, p_password: password });
@@ -72,7 +127,10 @@ export const verifySuperadminTotp = async (id: string, code: string): Promise<Lo
 /** Translation key of the message for a login that did not succeed. */
 export function loginErrorKey(status: string): string {
   if (status === 'locked') return 'login.tooManyAttempts';
-  if (status === 'error') return 'login.connectionProblem';
+  if (status === 'error' || status === 'not_verified') return 'login.connectionProblem';
+  if (status === 'other_flat') return 'login.onboard.phoneOtherFlat';
+  if (status === 'ask_admin') return 'login.onboard.askAdmin';
+  if (status === 'password_mode') return 'login.guardOtpPasswordMode';
   return 'login.invalidCredentials';
 }
 

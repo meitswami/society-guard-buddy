@@ -11,6 +11,7 @@ import {
 import { getFirebaseAuth, injectRecaptchaEnterpriseScript, isFirebaseConfigured } from '@/lib/firebase';
 import { executeRecaptchaEnterpriseAction, RECAPTCHA_PHONE_ACTION } from '@/lib/recaptchaEnterprise';
 import { supabase } from '@/integrations/supabase/client';
+import { verifyPhoneOnServer } from '@/lib/appLogin';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 
 type RecaptchaAssessPayload = {
@@ -141,9 +142,17 @@ const OTPLoginFlow = ({
       setLoading(true);
       setError('');
       try {
-        await cr.confirm(otpCode);
+        const { user } = await cr.confirm(otpCode);
+        const idToken = await user.getIdToken();
         await signOut(getFirebaseAuth());
         confirmationRef.current = null;
+        try {
+          await verifyPhoneOnServer(idToken);
+        } catch (err) {
+          console.error('[verify-phone-login]', err);
+          setError('Your code is right, but the login server did not answer. Tap Resend OTP and try again.');
+          return;
+        }
         onVerified(phone);
       } catch (err: unknown) {
         setError(formatFirebaseAuthError(err));

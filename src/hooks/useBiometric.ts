@@ -3,6 +3,22 @@ import { supabase } from '@/integrations/supabase/client';
 
 const MAX_BIOMETRIC_CREDENTIALS_PER_USER = 3;
 
+/**
+ * What this device remembers per role after a fingerprint was registered. `key` is a secret from
+ * the server that stands for the login; it is used only after the fingerprint check passes.
+ */
+type DeviceCredential = { credentialId: string; userId: string; key: string };
+
+const deviceStoreKey = (userType: string) => `sgb_device_key_${userType}`;
+
+function readDeviceCredential(userType: string): DeviceCredential | null {
+  try {
+    return JSON.parse(localStorage.getItem(deviceStoreKey(userType)) ?? 'null') as DeviceCredential | null;
+  } catch {
+    return null;
+  }
+}
+
 export interface BiometricCredentialSummary {
   id: string;
   createdAt: string;
@@ -104,14 +120,21 @@ export function useBiometric() {
         }
       }
 
-      const { error } = await supabase.from('biometric_credentials').insert({
-        user_type: userType,
-        user_id: userId,
-        credential_id: credentialId,
-        public_key: publicKey,
-      });
+      const { data: saved, error } = await supabase
+        .from('biometric_credentials')
+        .insert({ user_type: userType, user_id: userId, credential_id: credentialId, public_key: publicKey })
+        .select('id')
+        .single();
+      if (error || !saved) return false;
 
-      return !error;
+      const { data: key } = await supabase.rpc('app_register_device' as never, { p_credential_id: saved.id } as never);
+      if (!key) {
+        await supabase.from('biometric_credentials').delete().eq('id', saved.id);
+        return false;
+      }
+      const device: DeviceCredential = { credentialId, userId, key: key as unknown as string };
+      localStorage.setItem(deviceStoreKey(userType), JSON.stringify(device));
+      return true;
     } catch (e) {
       console.error('Biometric registration failed:', e);
       return false;
@@ -120,21 +143,14 @@ export function useBiometric() {
     }
   }, []);
 
-  const authenticate = useCallback(async (userType: string): Promise<{ userId: string } | null> => {
+  const authenticate = useCallback(async (userType: string): Promise<{ userId: string; key: string } | null> => {
     setLoading(true);
     try {
-      // Get all credentials for this user type
-      const { data: creds } = await supabase.from('biometric_credentials')
-        .select('credential_id, user_id')
-        .eq('user_type', userType);
-
-      if (!creds || creds.length === 0) return null;
+      const device = readDeviceCredential(userType);
+      if (!device) return null;
 
       const challenge = crypto.getRandomValues(new Uint8Array(32));
-      const allowCredentials = creds.map(c => ({
-        id: base64ToBuffer(c.credential_id),
-        type: 'public-key' as const,
-      }));
+      const allowCredentials = [{ id: base64ToBuffer(device.credentialId), type: 'public-key' as const }];
 
       const assertion = await navigator.credentials.get({
         publicKey: {
@@ -147,10 +163,9 @@ export function useBiometric() {
 
       if (!assertion) return null;
 
-      const matchedCredId = bufferToBase64(assertion.rawId);
-      const matched = creds.find(c => c.credential_id === matchedCredId);
-
-      return matched ? { userId: matched.user_id } : null;
+      return bufferToBase64(assertion.rawId) === device.credentialId
+        ? { userId: device.userId, key: device.key }
+        : null;
     } catch (e) {
       console.error('Biometric auth failed:', e);
       return null;

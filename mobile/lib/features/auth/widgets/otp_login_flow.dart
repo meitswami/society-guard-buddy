@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/ui/ui.dart';
+import '../../../services/auth_service.dart';
 import '../../../services/firebase_otp_service.dart';
 import '../data/login_logic.dart';
 import 'otp_code_input.dart';
@@ -22,6 +23,7 @@ class OtpLoginFlow extends StatefulWidget {
     this.initialPhone = '',
     this.onPhoneChange,
     this.service,
+    this.confirmOnServer = AuthService.verifyPhoneOnServer,
   });
 
   /// Called with the verified 10-digit phone; the flow stays busy until it completes.
@@ -39,6 +41,9 @@ class OtpLoginFlow extends StatefulWidget {
   final String initialPhone;
   final ValueChanged<String>? onPhoneChange;
   final FirebaseOtpService? service;
+
+  /// Shows the server Firebase's proof before [onVerified] logs in by the phone.
+  final Future<void> Function(String idToken) confirmOnServer;
 
   @override
   State<OtpLoginFlow> createState() => _OtpLoginFlowState();
@@ -166,6 +171,13 @@ class _OtpLoginFlowState extends State<OtpLoginFlow> {
     _finishing = true;
     if (mounted) setState(() => _loading = true);
     try {
+      try {
+        await widget.confirmOnServer(_otp.idToken ?? '');
+      } catch (e) {
+        debugPrint('[verify-phone-login] $e');
+        if (mounted) setState(() => _error = describeOtpError('server-unavailable'));
+        return;
+      }
       await widget.onVerified(phone);
     } catch (_) {
       if (mounted) setState(() => _error = describeOtpError(null));

@@ -1,5 +1,6 @@
 /// Device-local biometric quick-login enrollment (secure storage + local_auth).
-/// Web uses WebAuthn in `biometric_credentials`; native apps use this model instead.
+/// The device is also listed in `biometric_credentials` (with [id] as `credential_id`), like the
+/// web's passkeys.
 class BiometricEnrollment {
   const BiometricEnrollment({
     required this.id,
@@ -12,6 +13,7 @@ class BiometricEnrollment {
     this.flatNumber,
     this.guardId,
     required this.createdAt,
+    required this.deviceKey,
   });
 
   final String id;
@@ -25,6 +27,10 @@ class BiometricEnrollment {
   final String? guardId;
   final DateTime createdAt;
 
+  /// Secret from the server that stands for the login; used only after the fingerprint check
+  /// passes. Empty for enrollments made before the server gave out keys.
+  final String deviceKey;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'role': role,
@@ -36,6 +42,7 @@ class BiometricEnrollment {
         'flatNumber': flatNumber,
         'guardId': guardId,
         'createdAt': createdAt.toIso8601String(),
+        'deviceKey': deviceKey,
       };
 
   factory BiometricEnrollment.fromJson(Map<String, dynamic> json) =>
@@ -50,15 +57,6 @@ class BiometricEnrollment {
         flatNumber: json['flatNumber'] as String?,
         guardId: json['guardId'] as String?,
         createdAt: DateTime.parse(json['createdAt'] as String),
+        deviceKey: (json['deviceKey'] as String?) ?? '',
       );
-
-  bool matchesLogin({
-    required String societyId,
-    required String role,
-    String? flatId,
-  }) {
-    if (this.societyId != societyId || this.role != role) return false;
-    if (role == 'resident') return flatId != null && this.flatId == flatId;
-    return true;
-  }
 }

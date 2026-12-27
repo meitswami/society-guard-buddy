@@ -1,7 +1,6 @@
 import Swal from 'sweetalert2';
-import { supabase } from '@/integrations/supabase/client';
-import { generateFlatPassword } from '@/lib/passwordGenerator';
-import { allowsPrimaryMember, allowsResidentLogin, isRestrictedMemberCategory } from '@/lib/memberCategories';
+import { joinFlat, loginErrorKey, type JoinDetails, type ResidentLoginResult } from '@/lib/appLogin';
+import { isRestrictedMemberCategory } from '@/lib/memberCategories';
 import { getSwalThemeColors, confirmAction } from '@/lib/swal';
 
 export type ResidentLoginPayload = {
@@ -11,16 +10,6 @@ export type ResidentLoginPayload = {
   flatId: string;
   flatNumber: string;
   openFamilyTab?: boolean;
-};
-
-type MemberRow = {
-  id: string;
-  flat_id: string;
-  name: string;
-  phone: string | null;
-  relation: string | null;
-  gender: string | null;
-  is_primary: boolean | null;
 };
 
 export function normalizeLoginPhone(phone: string): string {
@@ -67,62 +56,6 @@ async function readFileAsDataUrl(file: File): Promise<string> {
     r.onerror = () => reject(new Error('read'));
     r.readAsDataURL(file);
   });
-}
-
-async function ensureResidentUserRow(
-  flatId: string,
-  flatNumber: string,
-  phone: string,
-  name: string,
-  mustChangePassword: boolean,
-): Promise<ResidentLoginPayload | null> {
-  const normalized = normalizeLoginPhone(phone);
-  const { data: existing } = await supabase
-    .from('resident_users')
-    .select('*')
-    .eq('flat_id', flatId)
-    .eq('phone', normalized)
-    .maybeSingle();
-  if (existing) {
-    await supabase.from('resident_users').update({ name }).eq('id', existing.id);
-    return {
-      id: existing.id,
-      name,
-      phone: normalized,
-      flatId: existing.flat_id,
-      flatNumber: existing.flat_number,
-    };
-  }
-  const { data: flatMate } = await supabase.from('resident_users').select('id').eq('flat_id', flatId).limit(1).maybeSingle();
-  // A blank password makes the database reuse the flat's shared one.
-  const password = flatMate ? '' : generateFlatPassword();
-  const { data: ins, error } = await supabase
-    .from('resident_users')
-    .insert({
-      flat_id: flatId,
-      flat_number: flatNumber,
-      name,
-      phone: normalized,
-      password,
-      must_change_password: mustChangePassword,
-    })
-    .select('*')
-    .single();
-  if (error || !ins) return null;
-  return {
-    id: ins.id,
-    name: ins.name,
-    phone: ins.phone,
-    flatId: ins.flat_id,
-    flatNumber: ins.flat_number,
-  };
-}
-
-function pickPrimaryMember(members: MemberRow[]): MemberRow | null {
-  const prim = members.find((m) => m.is_primary);
-  if (prim) return prim;
-  const household = members.filter((m) => allowsPrimaryMember(m.relation));
-  return household[0] ?? null;
 }
 
 /** First-time primary for an empty flat: name + optional gender. */
@@ -245,133 +178,73 @@ async function swalNewHouseholdMember(t: (k: string) => string): Promise<{
 }
 
 /**
- * After OTP verifies `phone`, completes resident login for the chosen flat
- * (member linking, SWAL prompts, resident_users row).
+ * Finishes a resident login. Asks a phone that is new on the flat for its name and relation, and
+ * lets the database add the household member and the login. Returns null when the person stops or
+ * cannot log in; a message has been shown then, or is returned through `onError`.
  */
-export async function completeResidentOtpOnboarding(
-  phoneRaw: string,
-  flatId: string,
-  flatNumber: string,
+export async function finishResidentLogin(
+  result: ResidentLoginResult,
   t: (key: string) => string,
+  onError: (message: string) => void,
 ): Promise<ResidentLoginPayload | null> {
-  const phone = normalizeLoginPhone(phoneRaw);
+  let current = result;
+  let firstLogin = false;
 
-  const { data: existingUser } = await supabase
-    .from('resident_users')
-    .select('*')
-    .eq('flat_id', flatId)
-    .eq('phone', phone)
-    .maybeSingle();
-  if (existingUser) {
-    return {
-      id: existingUser.id,
-      name: existingUser.name,
-      phone: existingUser.phone,
-      flatId: existingUser.flat_id,
-      flatNumber: existingUser.flat_number,
-    };
-  }
-
-  const { data: memberRows } = await supabase.from('members').select('*').eq('flat_id', flatId);
-  const members = (memberRows ?? []) as MemberRow[];
-
-  if (members.length === 0) {
-    const first = await swalFirstPrimaryName(t);
-    if (!first) return null;
-    const { error: mErr } = await supabase.from('members').insert({
-      flat_id: flatId,
-      name: first.name,
-      phone,
-      relation: 'owner',
-      gender: first.gender || null,
-      is_primary: true,
-    });
-    if (mErr) {
-      await Swal.fire({ ...swalBase(), icon: 'error', title: t('login.onboard.saveFailed'), text: mErr.message });
+  if (current.status === 'new_household_member' && current.step) {
+    let step = current.step;
+    if (step === 'no_primary') {
+      await Swal.fire({ ...swalBase(), icon: 'error', title: t('login.onboard.noPrimaryTitle'), text: t('login.onboard.noPrimaryBody') });
       return null;
     }
-    await supabase.from('flats').update({ owner_name: first.name, is_occupied: true }).eq('id', flatId);
-    const row = await ensureResidentUserRow(flatId, flatNumber, phone, first.name, true);
-    if (!row) {
+    if (step === 'claim_primary') {
+      const isPrimary = await confirmAction(
+        t('login.onboard.claimPrimaryTitle').replace('{name}', current.name ?? ''),
+        t('login.onboard.claimPrimaryBody'),
+        t('swal.yes'),
+        t('swal.no'),
+      );
+      if (!isPrimary) step = 'new_member';
+    }
+    let details: JoinDetails = {};
+    if (step === 'first_primary') {
+      const first = await swalFirstPrimaryName(t);
+      if (!first) return null;
+      details = { p_name: first.name, p_gender: first.gender };
+      firstLogin = true;
+    } else if (step === 'new_member') {
+      const member = await swalNewHouseholdMember(t);
+      if (!member) return null;
+      details = {
+        p_name: member.name,
+        p_gender: member.gender,
+        p_relation: member.relation,
+        p_id_front: member.idPhotoFront,
+        p_id_back: member.idPhotoBack,
+        p_police: member.policeVerification,
+      };
+    }
+    current = await joinFlat(step, details);
+    if (current.status !== 'ok' && current.status !== 'staff_no_app') {
       await Swal.fire({ ...swalBase(), icon: 'error', title: t('login.onboard.saveFailed') });
       return null;
     }
-    return { ...row, openFamilyTab: true };
   }
 
-  const primary = pickPrimaryMember(members);
-  if (!primary) {
-    await Swal.fire({ ...swalBase(), icon: 'error', title: t('login.onboard.noPrimaryTitle'), text: t('login.onboard.noPrimaryBody') });
+  if (current.status === 'staff_no_app') {
+    await Swal.fire({ ...swalBase(), icon: 'info', title: t('login.onboard.staffNoAppTitle'), text: t('login.onboard.staffNoAppBody') });
     return null;
   }
-
-  const primaryPhone = primary.phone ? normalizeLoginPhone(primary.phone) : '';
-
-  if (primaryPhone && primaryPhone === phone) {
-    const row = await ensureResidentUserRow(flatId, flatNumber, phone, primary.name, false);
-    return row;
+  if (current.status !== 'ok') {
+    onError(t(loginErrorKey(current.status)));
+    return null;
   }
-
-  if (!primary.phone || !primaryPhone) {
-    const ok = await confirmAction(
-      t('login.onboard.claimPrimaryTitle').replace('{name}', primary.name),
-      t('login.onboard.claimPrimaryBody'),
-      t('swal.yes'),
-      t('swal.no'),
-    );
-    if (ok) {
-      const { error: uErr } = await supabase.from('members').update({ phone }).eq('id', primary.id);
-      if (uErr) {
-        await Swal.fire({ ...swalBase(), icon: 'error', title: t('login.onboard.saveFailed'), text: uErr.message });
-        return null;
-      }
-      const row = await ensureResidentUserRow(flatId, flatNumber, phone, primary.name, false);
-      return row;
-    }
-  }
-
-  const nm = await swalNewHouseholdMember(t);
-  if (!nm) return null;
-
-  const restricted = isRestrictedMemberCategory(nm.relation);
-  const payload: Record<string, unknown> = {
-    flat_id: flatId,
-    name: nm.name,
-    phone,
-    relation: nm.relation,
-    gender: nm.gender || null,
-    is_primary: false,
+  const row = current.row;
+  return {
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    flatId: row.flat_id,
+    flatNumber: row.flat_number,
+    ...(firstLogin ? { openFamilyTab: true } : {}),
   };
-  if (restricted) {
-    payload.id_photo_front = nm.idPhotoFront ?? null;
-    payload.id_photo_back = nm.idPhotoBack || null;
-    payload.police_verification = nm.policeVerification ?? 'pending';
-  } else {
-    payload.id_photo_front = null;
-    payload.id_photo_back = null;
-    payload.police_verification = null;
-  }
-
-  const { error: insErr } = await supabase.from('members').insert(payload);
-  if (insErr) {
-    await Swal.fire({ ...swalBase(), icon: 'error', title: t('login.onboard.saveFailed'), text: insErr.message });
-    return null;
-  }
-
-  if (!allowsResidentLogin(nm.relation)) {
-    await Swal.fire({
-      ...swalBase(),
-      icon: 'info',
-      title: t('login.onboard.staffNoAppTitle'),
-      text: t('login.onboard.staffNoAppBody'),
-    });
-    return null;
-  }
-
-  const row = await ensureResidentUserRow(flatId, flatNumber, phone, nm.name, false);
-  if (!row) {
-    await Swal.fire({ ...swalBase(), icon: 'error', title: t('login.onboard.saveFailed') });
-    return null;
-  }
-  return row;
 }

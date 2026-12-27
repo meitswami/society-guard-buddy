@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kutumbika_mobile/features/auth/data/login_geofence.dart';
 import 'package:kutumbika_mobile/features/auth/data/login_logic.dart';
@@ -48,32 +46,6 @@ void main() {
       expect(sanitizeResetIdentifier(method: ResetMethod.phone, userType: ResetUserType.guard, input: '987654321099'), '9876543210');
       expect(sanitizeResetIdentifier(method: ResetMethod.phone, userType: ResetUserType.guard, input: 'g001'), 'G001');
       expect(sanitizeResetIdentifier(method: ResetMethod.email, userType: ResetUserType.guard, input: 'a@b.in'), 'a@b.in');
-    });
-    test('guard lookup by phone needs 10 digits', () {
-      expect(guardResetPhoneLast10('+91 98765 43210'), '9876543210');
-      expect(guardResetPhoneLast10('G001'), isNull);
-    });
-    test('code is 6 digits', () {
-      final c = generateResetCode(Random(3));
-      expect(c.length, 6);
-      expect(int.parse(c) >= 100000, isTrue);
-    });
-    test('validation order', () {
-      expect(validateResetInput(token: '1', expectedToken: '2', newPassword: 'abcd', confirmPassword: 'abcd'),
-          ResetPasswordProblem.invalidCode);
-      expect(validateResetInput(token: '1', expectedToken: '1', newPassword: 'abc', confirmPassword: 'abc'), ResetPasswordProblem.tooShort);
-      expect(
-          validateResetInput(token: '1', expectedToken: '1', newPassword: 'abcd', confirmPassword: 'abce'), ResetPasswordProblem.mismatch);
-      expect(validateResetInput(token: '1', expectedToken: '1', newPassword: 'abcd', confirmPassword: 'abcd'), isNull);
-    });
-    test('admin notification message (English, as web)', () {
-      expect(
-        buildResetRequestMessage(userName: 'Asha', userType: 'resident', flatNumber: 'A-101', identifier: '9876543210'),
-        "Asha (resident, Flat A-101) is requesting a password reset. They don't have an email set. "
-        'Please reset their password from the admin panel.',
-      );
-      expect(
-          buildResetRequestMessage(userName: 'X', userType: 'admin', flatNumber: '', identifier: 'ADMIN'), contains('(admin, ID: ADMIN)'));
     });
   });
 

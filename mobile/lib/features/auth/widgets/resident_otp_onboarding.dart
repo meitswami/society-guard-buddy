@@ -5,169 +5,103 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/ui/ui.dart';
 import '../../../models/resident_user.dart';
-import '../../../services/resident_onboarding_service.dart';
+import '../../../services/auth_service.dart';
 import '../../../utils/member_categories.dart';
-import '../../../utils/phone_utils.dart';
 
-/// Result of the first-time login (web `ResidentLoginPayload`).
-class ResidentOnboardingResult {
-  const ResidentOnboardingResult(this.user, {this.openFamilyTab = false});
+/// Result of a resident login (web `ResidentLoginPayload`).
+class ResidentLoginResult {
+  const ResidentLoginResult(this.user, {this.openFamilyTab = false});
   final ResidentUser user;
 
   /// The first primary of an empty flat lands on the Family tab (web `openFamilyTab`).
   final bool openFamilyTab;
 }
 
-/// Port of web `completeResidentOtpOnboarding`: after the phone was verified (OTP) or the
-/// flat password matched, links the member / creates the `resident_users` row, asking the
-/// same questions as the web SweetAlert dialogs (here as bottom sheets).
-class ResidentOtpOnboarding {
-  ResidentOtpOnboarding._();
+typedef JoinFlat = Future<LoginReply> Function(String step, Map<String, dynamic> details);
 
-  static Future<ResidentOnboardingResult?> run(
-    BuildContext context, {
-    required String phone,
-    required String flatId,
-    required String flatNumber,
-    ResidentOnboardingService? service,
-  }) async {
-    final svc = service ?? ResidentOnboardingService();
-    final normalized = normalizeLoginPhone(phone);
+/// Port of web `finishResidentLogin`. Asks a phone that is new on the flat for its name and
+/// relation (the web dialogs, here as bottom sheets), and lets the database add the household
+/// member and the login.
+class ResidentLoginFinisher {
+  ResidentLoginFinisher._();
 
-    final existing = await svc.findExistingUser(flatId, normalized);
-    if (existing != null) return ResidentOnboardingResult(existing);
-
-    final members = await svc.fetchFlatMembers(flatId);
-    if (!context.mounted) return null;
-    final decision = decideResidentOnboarding(members: members, phone: normalized);
-
-    switch (decision.kind) {
-      case OnboardingStepKind.firstPrimary:
-        final first = await _FirstPrimarySheet.show(context);
-        if (first == null || !context.mounted) return null;
-        try {
-          await svc.insertMember(buildFirstPrimaryPayload(flatId: flatId, name: first.name, phone: normalized, gender: first.gender));
-        } on ResidentOnboardingFailure catch (e) {
-          if (context.mounted) await _saveFailed(context, e.message);
-          return null;
-        }
-        await svc.markFlatOwner(flatId: flatId, ownerName: first.name);
-        final row = await svc.ensureResidentUserRow(
-          flatId: flatId,
-          flatNumber: flatNumber,
-          phone: normalized,
-          name: first.name,
-          mustChangePassword: true,
-        );
-        if (row == null) {
-          if (context.mounted) await _saveFailed(context, null);
-          return null;
-        }
-        return ResidentOnboardingResult(row, openFamilyTab: true);
-
-      case OnboardingStepKind.noPrimary:
-        await AppFeedback.error(context,
-            title: context.t('login.onboard.noPrimaryTitle'), message: context.t('login.onboard.noPrimaryBody'));
-        return null;
-
-      case OnboardingStepKind.linkPrimary:
-        final primary = decision.primary!;
-        final row = await svc.ensureResidentUserRow(
-          flatId: flatId,
-          flatNumber: flatNumber,
-          phone: normalized,
-          name: primary.name,
-          mustChangePassword: false,
-        );
-        return row == null ? null : ResidentOnboardingResult(row);
-
-      case OnboardingStepKind.claimPrimary:
-        final primary = decision.primary!;
-        final ok = await AppFeedback.confirm(
-          context,
-          title: context.t('login.onboard.claimPrimaryTitle', {'name': primary.name}),
-          message: context.t('login.onboard.claimPrimaryBody'),
-          confirmLabel: context.t('swal.yes'),
-          cancelLabel: context.t('swal.no'),
-        );
-        if (!context.mounted) return null;
-        if (ok) {
-          try {
-            await svc.updateMemberPhone(memberId: primary.id, phone: normalized);
-          } on ResidentOnboardingFailure catch (e) {
-            if (context.mounted) await _saveFailed(context, e.message);
-            return null;
-          }
-          final row = await svc.ensureResidentUserRow(
-            flatId: flatId,
-            flatNumber: flatNumber,
-            phone: normalized,
-            name: primary.name,
-            mustChangePassword: false,
-          );
-          return row == null ? null : ResidentOnboardingResult(row);
-        }
-        return _newMember(context, svc, flatId: flatId, flatNumber: flatNumber, phone: normalized);
-
-      case OnboardingStepKind.newMember:
-        return _newMember(context, svc, flatId: flatId, flatNumber: flatNumber, phone: normalized);
-    }
-  }
-
-  static Future<ResidentOnboardingResult?> _newMember(
+  /// Null when the person stops or cannot log in; a message has been shown then, or its
+  /// translation key was passed to [onError].
+  static Future<ResidentLoginResult?> run(
     BuildContext context,
-    ResidentOnboardingService svc, {
-    required String flatId,
-    required String flatNumber,
-    required String phone,
+    LoginReply reply, {
+    required JoinFlat joinFlat,
+    required void Function(String errorKey) onError,
   }) async {
-    final nm = await _NewMemberSheet.show(context);
-    if (nm == null || !context.mounted) return null;
+    var current = reply;
+    var step = reply.status == 'new_household_member' ? reply.step : null;
+    final firstLogin = step == 'first_primary';
 
-    _StaffExtra? extra;
-    if (isRestrictedMemberCategory(nm.relation)) {
-      extra = await _StaffExtraSheet.show(context);
-      if (extra == null || !context.mounted) return null;
-    }
-
-    try {
-      await svc.insertMember(buildNewMemberPayload(
-        flatId: flatId,
-        name: nm.name,
-        phone: phone,
-        relation: nm.relation,
-        gender: nm.gender,
-        idPhotoFront: extra?.idPhotoFront,
-        idPhotoBack: extra?.idPhotoBack,
-        policeVerification: extra?.policeVerification,
-      ));
-    } on ResidentOnboardingFailure catch (e) {
-      if (context.mounted) await _saveFailed(context, e.message);
+    if (step == 'no_primary') {
+      await AppFeedback.error(context,
+          title: context.t('login.onboard.noPrimaryTitle'), message: context.t('login.onboard.noPrimaryBody'));
       return null;
     }
-    if (!context.mounted) return null;
+    if (step == 'claim_primary') {
+      final isPrimary = await AppFeedback.confirm(
+        context,
+        title: context.t('login.onboard.claimPrimaryTitle', {'name': reply.name ?? ''}),
+        message: context.t('login.onboard.claimPrimaryBody'),
+        confirmLabel: context.t('swal.yes'),
+        cancelLabel: context.t('swal.no'),
+      );
+      if (!context.mounted) return null;
+      if (!isPrimary) step = 'new_member';
+    }
+    if (step != null) {
+      final details = await _askDetails(context, step);
+      if (details == null) return null;
+      current = await joinFlat(step, details);
+      if (!context.mounted) return null;
+      if (current.status != 'ok' && current.status != 'staff_no_app') {
+        await AppFeedback.error(context, title: context.t('login.onboard.saveFailed'));
+        return null;
+      }
+    }
 
-    if (!allowsResidentLogin(nm.relation)) {
+    if (current.status == 'staff_no_app') {
       await _info(context, context.t('login.onboard.staffNoAppTitle'), context.t('login.onboard.staffNoAppBody'));
       return null;
     }
-
-    final row = await svc.ensureResidentUserRow(
-      flatId: flatId,
-      flatNumber: flatNumber,
-      phone: phone,
-      name: nm.name,
-      mustChangePassword: false,
-    );
-    if (row == null) {
-      if (context.mounted) await _saveFailed(context, null);
+    final row = current.row;
+    if (current.status != 'ok' || row == null) {
+      onError(loginErrorKey(current.status));
       return null;
     }
-    return ResidentOnboardingResult(row);
+    return ResidentLoginResult(ResidentUser.fromRow(row), openFamilyTab: firstLogin);
   }
 
-  static Future<void> _saveFailed(BuildContext context, String? message) =>
-      AppFeedback.error(context, title: context.t('login.onboard.saveFailed'), message: message);
+  /// The `app_join_flat` answers for [step]; null when the person cancels.
+  static Future<Map<String, dynamic>?> _askDetails(BuildContext context, String step) async {
+    if (step == 'first_primary') {
+      final first = await _FirstPrimarySheet.show(context);
+      return first == null ? null : {'p_name': first.name, 'p_gender': first.gender};
+    }
+    if (step != 'new_member') return const {};
+
+    final member = await _NewMemberSheet.show(context);
+    if (member == null || !context.mounted) return null;
+    _StaffExtra? extra;
+    if (isRestrictedMemberCategory(member.relation)) {
+      extra = await _StaffExtraSheet.show(context);
+      if (extra == null) return null;
+    }
+    return {
+      'p_name': member.name,
+      'p_gender': member.gender,
+      'p_relation': member.relation,
+      if (extra != null) ...{
+        'p_id_front': extra.idPhotoFront,
+        'p_id_back': extra.idPhotoBack,
+        'p_police': extra.policeVerification,
+      },
+    };
+  }
 
   static Future<void> _info(BuildContext context, String title, String message) {
     final t = context.tokens;

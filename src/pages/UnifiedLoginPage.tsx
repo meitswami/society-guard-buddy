@@ -5,8 +5,19 @@ import SuperadminLoginForm from '@/components/SuperadminLoginForm';
 import ThemeToggle from '@/components/ThemeToggle';
 import LanguageToggle from '@/components/LanguageToggle';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { supabase } from '@/integrations/supabase/client';
-import { loginAdmin, loginErrorKey, loginGuard, loginResident } from '@/lib/appLogin';
+import {
+  loginAdmin,
+  loginErrorKey,
+  loginGuard,
+  loginGuardByPhone,
+  loginResident,
+  loginResidentByPhone,
+  loginWithDeviceKey,
+  type GuardLoginRow,
+  type ResidentLoginRow,
+} from '@/lib/appLogin';
+import { endServerSession } from '@/lib/deviceSession';
+import { fetchLoginFlats } from '@/lib/societiesLogin';
 import { useStore } from '@/store/useStore';
 import { useBiometric } from '@/hooks/useBiometric';
 import { auditLoginFailed } from '@/lib/auditLogger';
@@ -15,13 +26,11 @@ import { checkSocietyGeofence } from '@/lib/geofenceUtils';
 import PasswordResetFlow from '@/components/PasswordResetFlow';
 import OTPLoginFlow from '@/components/OTPLoginFlow';
 import { LoginFooter } from '@/components/LoginFooter';
-import { getResidentByPhoneInSociety } from '@/lib/societiesLogin';
 import { useLoginSocieties } from '@/hooks/useLoginSocieties';
 import SocietyListStatus from '@/components/SocietyListStatus';
 import { permissionsFromAdminJoin, type AdminPanelPermissions } from '@/lib/adminPermissions';
 import { useShowSuperadminLogin } from '@/hooks/use-show-superadmin-login';
-import { completeResidentOtpOnboarding, normalizeLoginPhone } from '@/lib/residentLoginOnboarding';
-import { findGuardForOtpLogin } from '@/lib/guardOtpLogin';
+import { finishResidentLogin, normalizeLoginPhone, type ResidentLoginPayload } from '@/lib/residentLoginOnboarding';
 import GuardLoginPreview from '@/components/GuardLoginPreview';
 import { readLoginRemember, writeLoginRemember, type LoginRememberRole } from '@/lib/loginRemember';
 
@@ -95,13 +104,8 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
     let cancelled = false;
     setFlatsLoading(true);
     (async () => {
-      const { data } = await supabase
-        .from('flats')
-        .select('id, flat_number')
-        .eq('society_id', selectedSocietyId)
-        .order('flat_number', { ascending: true });
+      const flats = await fetchLoginFlats(selectedSocietyId);
       if (cancelled) return;
-      const flats = data ?? [];
       setSocietyFlats(flats);
       setFlatsLoading(false);
       const rem = readLoginRemember();
@@ -135,7 +139,40 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
   };
   const checkGeofence = async (): Promise<boolean> => {
     const result = await checkSocietyGeofence(selectedSocietyId, 'permissive');
+    // The guard was already logged in on the server to read the allowed area.
+    if (!result.ok) void endServerSession();
     return result.ok;
+  };
+
+  const enterAsResident = (resident: ResidentLoginPayload) => {
+    if (resident.openFamilyTab) {
+      try {
+        sessionStorage.setItem('sgb_open_family_tab', '1');
+      } catch {
+        /* ignore */
+      }
+    }
+    completeLoginSession({
+      userType: 'resident',
+      userId: resident.id,
+      userName: resident.name,
+      flatNumber: resident.flatNumber,
+      societyId: selectedSocietyId,
+    });
+    setSocietyId(selectedSocietyId);
+    persistLoginRemember({
+      societyId: selectedSocietyId,
+      role: 'resident',
+      flatId: resident.flatId,
+      phone: resident.phone,
+    });
+    onResidentLogin({
+      id: resident.id,
+      name: resident.name,
+      phone: resident.phone,
+      flatId: resident.flatId,
+      flatNumber: resident.flatNumber,
+    });
   };
 
   const handleOtpVerified = async (phone: string) => {
@@ -155,16 +192,12 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
     const normalized = normalizeLoginPhone(phone);
 
     if (loginRole === 'guard') {
-      const lookup = await findGuardForOtpLogin(normalized, selectedSocietyId);
-      if (!lookup.ok) {
-        if (lookup.reason === 'password_mode') {
-          setError(t('login.guardOtpPasswordMode'));
-        } else {
-          setError(t('login.guardOtpPhoneNotRegistered'));
-        }
+      const result = await loginGuardByPhone(selectedSocietyId);
+      if (result.status !== 'ok') {
+        setError(t(result.status === 'invalid' ? 'login.guardOtpPhoneNotRegistered' : loginErrorKey(result.status)));
         return;
       }
-      const guard = lookup.guard;
+      const guard = result.row;
       const withinFence = await checkGeofence();
       if (!withinFence) {
         setError(t('admin.geofenceBlocked'));
@@ -200,89 +233,8 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
       return;
     }
 
-    const { data: flatsInSoc } = await supabase.from('flats').select('id').eq('society_id', selectedSocietyId);
-    const flatIds = (flatsInSoc ?? []).map((f) => f.id);
-    if (flatIds.length > 0) {
-      const { data: otherFlatUser } = await supabase
-        .from('resident_users')
-        .select('flat_id')
-        .eq('phone', normalized)
-        .in('flat_id', flatIds)
-        .maybeSingle();
-      if (otherFlatUser && otherFlatUser.flat_id !== selectedFlatId) {
-        setError(t('login.onboard.phoneOtherFlat'));
-        return;
-      }
-    }
-
-    const resident = await getResidentByPhoneInSociety(normalized, selectedSocietyId);
-    if (resident) {
-      if (resident.flat_id !== selectedFlatId) {
-        setError(t('login.onboard.phoneOtherFlat'));
-        return;
-      }
-      completeLoginSession({
-        userType: 'resident',
-        userId: resident.id,
-        userName: resident.name,
-        flatNumber: resident.flat_number,
-        societyId: selectedSocietyId,
-      });
-      setSocietyId(selectedSocietyId);
-      persistLoginRemember({
-        societyId: selectedSocietyId,
-        role: 'resident',
-        flatId: selectedFlatId,
-        phone: normalized,
-      });
-      onResidentLogin({
-        id: resident.id,
-        name: resident.name,
-        phone: resident.phone,
-        flatId: resident.flat_id,
-        flatNumber: resident.flat_number,
-      });
-      return;
-    }
-
-    const flatRow = societyFlats.find((f) => f.id === selectedFlatId);
-    if (!flatRow) {
-      setError(t('login.pickFlatFirst'));
-      return;
-    }
-
-    const onboarded = await completeResidentOtpOnboarding(normalized, selectedFlatId, flatRow.flat_number, t);
-    if (!onboarded) return;
-
-    if (onboarded.openFamilyTab) {
-      try {
-        sessionStorage.setItem('sgb_open_family_tab', '1');
-      } catch {
-        /* ignore */
-      }
-    }
-
-    completeLoginSession({
-      userType: 'resident',
-      userId: onboarded.id,
-      userName: onboarded.name,
-      flatNumber: onboarded.flatNumber,
-      societyId: selectedSocietyId,
-    });
-    setSocietyId(selectedSocietyId);
-    persistLoginRemember({
-      societyId: selectedSocietyId,
-      role: 'resident',
-      flatId: selectedFlatId,
-      phone: normalized,
-    });
-    onResidentLogin({
-      id: onboarded.id,
-      name: onboarded.name,
-      phone: onboarded.phone,
-      flatId: onboarded.flatId,
-      flatNumber: onboarded.flatNumber,
-    });
+    const resident = await finishResidentLogin(await loginResidentByPhone(selectedSocietyId, selectedFlatId), t, setError);
+    if (resident) enterAsResident(resident);
   };
 
   const handleCredentialLogin = async (e: React.FormEvent) => {
@@ -371,101 +323,11 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
       return;
     }
 
-    let flatNumber = societyFlats.find((f) => f.id === selectedFlatId)?.flat_number ?? '';
-    if (!flatNumber) {
-      const { data: fr } = await supabase.from('flats').select('flat_number').eq('id', selectedFlatId).single();
-      flatNumber = fr?.flat_number ?? '';
-    }
-
-    const { data: flatsInSoc } = await supabase.from('flats').select('id').eq('society_id', selectedSocietyId);
-    const societyFlatIds = (flatsInSoc ?? []).map((f) => f.id);
-    if (societyFlatIds.length > 0) {
-      const { data: otherFlatUser } = await supabase
-        .from('resident_users')
-        .select('flat_id')
-        .eq('phone', id)
-        .in('flat_id', societyFlatIds)
-        .maybeSingle();
-      if (otherFlatUser && otherFlatUser.flat_id !== selectedFlatId) {
-        setError(t('login.onboard.phoneOtherFlat'));
-        setLoading(false);
-        return;
-      }
-    }
-
     const result = await loginResident(selectedSocietyId, selectedFlatId, id, password);
-    const resident = result.row;
-
-    if (resident) {
-      completeLoginSession({
-        userType: 'resident',
-        userId: resident.id,
-        userName: resident.name,
-        flatNumber: resident.flat_number,
-        societyId: selectedSocietyId,
-      });
-      setSocietyId(selectedSocietyId);
-      setLoading(false);
-      persistLoginRemember({
-        societyId: selectedSocietyId,
-        role: 'resident',
-        flatId: selectedFlatId,
-        phone: id,
-      });
-      onResidentLogin({
-        id: resident.id,
-        name: resident.name,
-        phone: resident.phone,
-        flatId: resident.flat_id,
-        flatNumber: resident.flat_number,
-      });
-      return;
-    }
-
-    if (result.status !== 'new_household_member') {
-      auditLoginFailed('resident', idRaw);
-      setError(t(loginErrorKey(result.status)));
-      setLoading(false);
-      return;
-    }
-
-    // The flat password is right but this phone has no login yet: same steps as OTP.
-    const onboarded = await completeResidentOtpOnboarding(id, selectedFlatId, flatNumber, t);
-    if (!onboarded) {
-      setLoading(false);
-      return;
-    }
-
-    if (onboarded.openFamilyTab) {
-      try {
-        sessionStorage.setItem('sgb_open_family_tab', '1');
-      } catch {
-        /* ignore */
-      }
-    }
-
-    completeLoginSession({
-      userType: 'resident',
-      userId: onboarded.id,
-      userName: onboarded.name,
-      flatNumber: onboarded.flatNumber,
-      societyId: selectedSocietyId,
-    });
-    setSocietyId(selectedSocietyId);
+    if (result.status === 'invalid' || result.status === 'locked') auditLoginFailed('resident', idRaw);
+    const resident = await finishResidentLogin(result, t, setError);
     setLoading(false);
-    persistLoginRemember({
-      societyId: selectedSocietyId,
-      role: 'resident',
-      flatId: selectedFlatId,
-      phone: id,
-    });
-    onResidentLogin({
-      id: onboarded.id,
-      name: onboarded.name,
-      phone: onboarded.phone,
-      flatId: onboarded.flatId,
-      flatNumber: onboarded.flatNumber,
-    });
+    if (resident) enterAsResident(resident);
   };
 
   const handleUnifiedBiometricLogin = async () => {
@@ -490,8 +352,9 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
     if (loginRole === 'guard') {
       const guardResult = await authenticate('guard');
       if (guardResult) {
-        const { data: guard } = await supabase.from('guards').select('*').eq('id', guardResult.userId).single();
+        const guard = (await loginWithDeviceKey<GuardLoginRow>('guard', guardResult.key)).row;
         if (!guard || guard.society_id !== selectedSocietyId) {
+          void endServerSession();
           setError(t('login.invalidCredentials'));
           return;
         }
@@ -515,17 +378,14 @@ const UnifiedLoginPage = ({ onGuardLogin, onResidentLogin, onAdminLogin, onSuper
       setError(t('biometric.notRegistered'));
       return;
     }
-    const { data: resident } = await supabase.from('resident_users').select('*').eq('id', residentResult.userId).single();
-    if (!resident) {
-      setError(t('login.invalidCredentials'));
-      return;
-    }
-    const { data: flat } = await supabase.from('flats').select('society_id').eq('id', resident.flat_id).single();
-    if (flat?.society_id !== selectedSocietyId) {
+    const resident = (await loginWithDeviceKey<ResidentLoginRow>('resident', residentResult.key)).row;
+    if (!resident || resident.society_id !== selectedSocietyId) {
+      void endServerSession();
       setError(t('login.invalidCredentials'));
       return;
     }
     if (resident.flat_id !== selectedFlatId) {
+      void endServerSession();
       setError(t('login.onboard.phoneOtherFlat'));
       return;
     }
