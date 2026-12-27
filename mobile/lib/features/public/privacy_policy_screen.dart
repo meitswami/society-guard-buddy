@@ -15,7 +15,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
       title: context.t('login.footerPrivacy'),
       children: [
         const EnglishOnlyNote(),
-        LegalText('', foreground: true, spans: [legalStrong(context, 'Last updated:'), const TextSpan(text: ' April 5, 2026')]),
+        LegalText('', foreground: true, spans: [legalStrong(context, 'Last updated:'), const TextSpan(text: ' December 27, 2026')]),
         const LegalText(
           'BrandZaha (“we,” “us,” or “our”) operates Kutumbika (the “Service”). This Privacy Policy describes how we collect, '
           'use, and share information when you use our websites, mobile applications, and related services.',
@@ -34,6 +34,22 @@ class PrivacyPolicyScreen extends StatelessWidget {
               const TextSpan(
                   text: ' visitor and vehicle logs, directory information you or your society chooses to store, photos or notes '
                       'captured as part of entry workflows, and similar records needed to run the Service.'),
+            ],
+            [
+              legalStrong(context, 'Photos and identity documents:'),
+              const TextSpan(text: ' photos of residents, staff, visitors and vehicles, and ID documents where your society asks for them.'),
+            ],
+            [
+              legalStrong(context, 'Location:'),
+              const TextSpan(text: ' the precise location of security guards at login and during a shift, to check that they are at the society, and of an administrator who sets the society’s position on the map. Residents’ location is not collected.'),
+            ],
+            [
+              legalStrong(context, 'Voice:'),
+              const TextSpan(text: ' voice notes and meeting recordings that users choose to make, and speech at the visitor kiosk, which is turned into text.'),
+            ],
+            [
+              legalStrong(context, 'Payment records:'),
+              const TextSpan(text: ' maintenance dues, receipts and payment proofs entered by you or your society. We do not collect card numbers.'),
             ],
             [
               legalStrong(context, 'Device and technical data:'),

@@ -6,7 +6,7 @@ const PrivacyPolicyPage = () => {
     <LegalPageLayout title="Privacy Policy">
       <div className="space-y-6 text-sm leading-relaxed text-muted-foreground">
         <p className="text-foreground">
-          <strong className="font-medium text-foreground">Last updated:</strong> April 5, 2026
+          <strong className="font-medium text-foreground">Last updated:</strong> December 27, 2026
         </p>
         <p>
           BrandZaha (“we,” “us,” or “our”) operates Kutumbika (the “Service”). This Privacy Policy
@@ -26,6 +26,18 @@ const PrivacyPolicyPage = () => {
               <span className="text-foreground">Operational data:</span> visitor and vehicle logs, directory
               information you or your society chooses to store, photos or notes captured as part of entry
               workflows, and similar records needed to run the Service.
+            </li>
+            <li>
+              <span className="text-foreground">Photos and identity documents:</span> photos of residents, staff, visitors and vehicles, and ID documents where your society asks for them.
+            </li>
+            <li>
+              <span className="text-foreground">Location:</span> the precise location of security guards at login and during a shift, to check that they are at the society, and of an administrator who sets the society’s position on the map. Residents’ location is not collected.
+            </li>
+            <li>
+              <span className="text-foreground">Voice:</span> voice notes and meeting recordings that users choose to make, and speech at the visitor kiosk, which is turned into text.
+            </li>
+            <li>
+              <span className="text-foreground">Payment records:</span> maintenance dues, receipts and payment proofs entered by you or your society. We do not collect card numbers.
             </li>
             <li>
               <span className="text-foreground">Device and technical data:</span> device type, operating
