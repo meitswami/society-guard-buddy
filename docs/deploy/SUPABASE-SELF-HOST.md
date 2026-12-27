@@ -89,8 +89,10 @@ VPS, so go back early or not at all.
 | Backup now | `sudo bash $K backup` |
 | Backup of the cloud project | `sudo bash $K backup-cloud` (one archive in `/root` with the database as SQL and the stored files; the cloud project is only read) |
 | Restore | `sudo bash $K restore /var/backups/kutumbika/<folder>` (saves the current state first) |
-| New Edge Function code, after a deploy | `sudo bash $K update-functions` |
-| Database change (migration) | `cd /opt/kutumbika-supabase && sudo docker compose exec -T db psql -U postgres -v ON_ERROR_STOP=1 -1 < file.sql` |
+| New database changes and Edge Function code, after a deploy | `sudo bash $K update` (backs up first, runs each change once, then updates the functions) |
+| Only logged-in people may read the data | `sudo bash $K lock-tables`, undo with `unlock-tables` (see [TABLE-ACCESS.md](../architecture/TABLE-ACCESS.md)) |
+| Erase the readable copies of passwords | `sudo bash $K erase-passwords` (cannot be undone, see [LOGIN-SECURITY.md](../architecture/LOGIN-SECURITY.md)) |
 | Logs | `cd /opt/kutumbika-supabase && sudo docker compose logs --tail 100 functions` |
 
-New migrations must be run on the server by hand, and no longer in the cloud project's SQL editor.
+New files in `supabase/migrations` reach the server with the web deploy and are run by `update`, no longer in the cloud
+project's SQL editor. The database keeps the list of those already run in `supabase_migrations.schema_migrations`.

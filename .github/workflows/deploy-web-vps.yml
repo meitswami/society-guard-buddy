@@ -94,9 +94,9 @@ jobs:
           # Atomic switch: build the symlink beside `current`, then rename over it.
           $SSH "$VPS_USER@$VPS_HOST" "cd '$ROOT' && ln -sfn 'releases/$RELEASE' current.next && mv -Tf current.next current && ls -1dt releases/*/ | tail -n +6 | xargs -r rm -rf"
           echo "Deployed release $RELEASE"
-          # Database kit and Edge Functions, outside the public web folder. They only take effect when someone runs
+          # Database kit, Edge Functions and database changes, outside the public web folder. They only take effect when someone runs
           # kutumbika-supabase.sh on the server (docs/deploy/SUPABASE-SELF-HOST.md).
-          rsync -azR --delete -e "$SSH" deploy/supabase supabase/functions "$VPS_USER@$VPS_HOST:$ROOT/backend/"
+          rsync -azR --delete -e "$SSH" deploy/supabase supabase/functions supabase/migrations "$VPS_USER@$VPS_HOST:$ROOT/backend/"
 
       - name: Health check
         if: steps.cfg.outputs.enabled == 'true'

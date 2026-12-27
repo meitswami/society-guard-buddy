@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkCaller } from "../_shared/caller.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -65,6 +66,9 @@ serve(async (req) => {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+    const body = await req.json();
+    const caller = await checkCaller(req, supabase, SUPABASE_SERVICE_ROLE_KEY, body, ["admin", "guard", "resident"]);
+    if (caller instanceof Response) return caller;
 
     const {
       society_id,
@@ -74,7 +78,7 @@ serve(async (req) => {
       sender_name,
       sender_flat_number,
       media_items,
-    } = await req.json();
+    } = body;
 
     if (!society_id || !title?.trim() || !message?.trim()) {
       return new Response(JSON.stringify({ error: "society_id, title, and message are required" }), {
@@ -83,7 +87,9 @@ serve(async (req) => {
       });
     }
 
-    const role = typeof sender_role === "string" ? sender_role : "resident";
+    // With a login, the alert carries the caller's real role.
+    const sessionRole = caller && caller.kind !== "superadmin" ? caller.kind : null;
+    const role = sessionRole ?? (typeof sender_role === "string" ? sender_role : "resident");
     if (!["guard", "resident", "admin"].includes(role)) {
       return new Response(JSON.stringify({ error: "Invalid sender_role" }), {
         status: 400,

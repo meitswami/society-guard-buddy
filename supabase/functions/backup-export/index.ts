@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkCaller } from "../_shared/caller.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -106,6 +107,8 @@ serve(async (req) => {
       email_to?: string;
       complete_db?: boolean;
     };
+    const caller = await checkCaller(req, supabase, SUPABASE_SERVICE_ROLE_KEY, body, []);
+    if (caller instanceof Response) return caller;
     const societyId = body.society_id && String(body.society_id).trim() ? String(body.society_id).trim() : null;
     const sendEmail = Boolean(body.send_email);
     const emailTo = (body.email_to || Deno.env.get("BACKUP_EMAIL")?.trim() || DEFAULT_BACKUP_EMAIL).toLowerCase();
