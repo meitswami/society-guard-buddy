@@ -5,6 +5,7 @@
 #   install <api-domain> <email>   set up the server (the cloud project is not touched)
 #   secrets                        enter the Edge Function secrets
 #   copy                           trial copy; can be repeated, the cloud project is only read
+#   backup-cloud                   save the cloud project's database and files as one archive to keep
 #   go-live                        stop the cloud project, final copy, switch scheduled jobs on
 #   undo-go-live                   open the cloud project again
 #   backup | restore <folder> | update-functions | status
@@ -361,6 +362,54 @@ copy_files() { # file lists on stdin; Node comes from the postgres-meta image
     "$(docker inspect -f '{{.Config.Image}}' kutumbika-meta)" --input-type=module -e "$(cat "$HERE/storage-copy.mjs")"
 }
 
+# ---------------------------------------------------------------- backup of the cloud project
+# An archive for the owner to keep. Nothing in it is changed, so addresses still point to the cloud project.
+cmd_backup_cloud() {
+  need_stack
+  ask_cloud
+  local name d s t args=() schemas=() out="${CLOUD_BACKUPS:-/root}"
+  name="kutumbika-old-supabase-$(date +%F_%H%M%S)"; d="$out/$name"
+  mkdir -p "$d/files"
+  # shellcheck disable=SC2064
+  trap "rm -rf '${d:?}'" EXIT   # only a complete archive stays
+  mapfile -t schemas < <(cloud_sql -Atc "$APP_SCHEMAS_SQL")
+  [ "${schemas[0]:-}" = public ] || die "could not read the list of schemas."
+  for s in "${schemas[@]}"; do args+=(-n "$s"); done
+
+  say "Saving the database (${schemas[*]})"
+  cloud_run pg_dump -d "$CLOUD_DB_URL" --no-owner "${args[@]}" > "$d/database.sql"
+  # Supabase's own tables: only the data, and only of the tables that the project's owner may read.
+  args=()
+  while read -r t; do args+=(-t "$t"); done < <(cloud_sql -Atc "select format('%I.%I', n.nspname, c.relname) from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('auth', 'storage') and c.relkind in ('r', 'p') and has_table_privilege(c.oid, 'select')")
+  [ "${#args[@]}" -gt 0 ] || die "could not read the accounts and the file list."
+  cloud_run pg_dump -d "$CLOUD_DB_URL" --no-owner --data-only "${args[@]}" > "$d/accounts-and-file-list.sql"
+  { echo "$EXT_SQL;"; echo "$PUBLICATION_SQL; $BUCKET_SQL; $POLICY_SQL;"; } | cloud_sql -At > "$d/extensions-buckets-rules.sql"
+  if [ "$(cloud_sql -Atc "select to_regclass('cron.job') is not null")" = t ]; then cloud_sql -At > "$d/scheduled-jobs.sql" <<<"$CRON_SQL;"; fi
+
+  say "Saving the files"
+  cloud_sql -At > "$d/file-list.jsonl" <<<"select json_build_object('bucket', bucket_id, 'name', name, 'size', metadata->>'size') $FILES_WHERE;"
+  OLD_URL="$CLOUD_URL" OLD_KEY="$CLOUD_SERVICE_KEY" docker run --rm -i --user 0 --network host -e OLD_URL -e OLD_KEY -v "$d/files:/out" --entrypoint node \
+    "$(docker inspect -f '{{.Config.Image}}' kutumbika-meta)" --input-type=module -e "$(cat "$HERE/storage-download.mjs")" < "$d/file-list.jsonl" \
+    || die "some files could not be saved. Run this again."
+
+  say "Checking"
+  for t in database accounts-and-file-list; do
+    tail -n 5 "$d/$t.sql" | grep -q '^-- PostgreSQL database dump complete' || die "$t.sql is not complete. Run this again."
+  done
+  cloud_sql -At <<<"$COUNTS_SQL;" | LC_ALL=C sort > "$d/row-counts.txt"
+  awk 'n == "" && /^COPY / {t = $2; n = 0; next} n != "" && /^\\\.$/ {print t, n; n = ""; next} n != "" {n++}' "$d/database.sql" \
+    | LC_ALL=C sort | diff "$d/row-counts.txt" - \
+    || die "the backup and the database differ (< database, > backup). Someone may have used the app meanwhile: run this again."
+  [ "$(find "$d/files" -type f | wc -l)" = "$(wc -l < "$d/file-list.jsonl")" ] || die "the number of files differs. Run this again."
+  s="$(wc -l < "$d/row-counts.txt") tables, $(awk '{s+=$NF} END {print s+0}' "$d/row-counts.txt") rows and $(wc -l < "$d/file-list.jsonl") files"
+  tar -czf "$d.tar.gz" -C "$out" "$name"
+  gzip -t "$d.tar.gz"
+  echo; echo "Backup complete: $s match the cloud project."
+  echo "$d.tar.gz ($(du -h "$d.tar.gz" | cut -f1))"
+  echo "It holds personal data and passwords. Keep it private."
+}
+
 # ---------------------------------------------------------------- go live / undo
 # Without USAGE on the schema, the old project's API, functions and database functions stop answering the apps,
 # while its data stays as it is. One GRANT opens it again.
@@ -494,11 +543,12 @@ case "$c" in
   install) cmd_install "$@" ;;
   secrets) cmd_secrets ;;
   copy) cmd_copy ;;
+  backup-cloud) cmd_backup_cloud ;;
   go-live) cmd_go_live ;;
   undo-go-live) cmd_undo_go_live ;;
   backup) cmd_backup ;;
   restore) cmd_restore "$@" ;;
   update-functions) cmd_update_functions ;;
   status) cmd_status ;;
-  *) sed -n '2,12p' "$0"; exit 1 ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
 esac
