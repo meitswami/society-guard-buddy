@@ -58,7 +58,7 @@ $$;
 -- One phone, several flats
 -- ---------------------------------------------------------------------------
 
-ALTER TABLE public.resident_users DROP CONSTRAINT resident_users_phone_key;
+ALTER TABLE public.resident_users DROP CONSTRAINT IF EXISTS resident_users_phone_key;
 ALTER TABLE public.resident_users ADD CONSTRAINT resident_users_phone_flat_key UNIQUE (phone, flat_id);
 
 -- Where a phone may log in after an OTP: a flat with a login, a household member or an owner

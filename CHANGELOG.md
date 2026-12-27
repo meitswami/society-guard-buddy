@@ -13,6 +13,7 @@ when version tags are published.
 - **Server-side login**: passwords are stored as bcrypt hashes and checked in the database, with a limit on wrong attempts. Admins can reset but no longer view passwords. Follow the rollout order in [docs/architecture/LOGIN-SECURITY.md](./docs/architecture/LOGIN-SECURITY.md). Migration `20261226150000`.
 - **Closed tables**: every login gets a server session, and each table is limited to the caller's role and society. OTP, fingerprint login, joining a flat and password reset are now decided in the database. The tables stay open until `private.lock_tables()` is run. Follow the rollout order in [docs/architecture/TABLE-ACCESS.md](./docs/architecture/TABLE-ACCESS.md). Migration `20261226190000`.
 - **Private login**: the login page no longer lists societies and flats. After an OTP a resident sees only their own flats; with a password the flat number is typed; a society is found by name or by the login code its admin shares. Phones and computers use the same login page. Migration `20261227160000`.
+
 ### Changed
 
 - **Notifications** — Firebase sends every automatic alert; OneSignal carries only announcements sent from its dashboard, needs just the public `VITE_ONESIGNAL_APP_ID`, and is not loaded without it. Removed the OneSignal fallback in `send-push-notification`: it could reach other societies.
