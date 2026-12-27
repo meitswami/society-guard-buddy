@@ -18,11 +18,13 @@ INSERT INTO public.resident_users (id, name, phone, password, flat_id, flat_numb
 INSERT INTO public.super_admins (id, username, name, password, totp_enabled, totp_secret) VALUES
   ('00000000-0000-4000-8000-000000000005', 'TSUPER', 'Sup', 'Sup#1', true, 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
 
+-- A device session, which joining a flat needs.
+SELECT set_config('request.jwt.claims', '{"sub": "00000000-0000-4000-8000-0000000000d1"}', true);
+
 CREATE FUNCTION pg_temp.check_logins() RETURNS void LANGUAGE plpgsql AS $$
 DECLARE
   a uuid := '00000000-0000-4000-8000-0000000000a1';
   b uuid := '00000000-0000-4000-8000-0000000000a2';
-  f1 uuid := '00000000-0000-4000-8000-0000000000f1';
   r jsonb;
 BEGIN
   r := public.app_login_admin(a, ' tadm', 'p#a&s s');
@@ -33,13 +35,14 @@ BEGIN
   ASSERT public.app_login_admin(a, 'TADM', NULL) ->> 'status' = 'invalid';
   ASSERT public.app_login_guard(a, 'tg1', 'guardpw') ->> 'status' = 'ok';
   ASSERT public.app_login_guard(a, 'TG2', 'OTP_AUTH') ->> 'status' = 'invalid', 'OTP placeholder';
-  ASSERT public.app_login_resident(a, f1, '9000000001', 'flatpw') ->> 'status' = 'ok';
-  ASSERT public.app_login_resident(a, NULL, '9000000001', 'flatpw') ->> 'status' = 'ok';
-  ASSERT public.app_login_resident(b, NULL, '9000000001', 'flatpw') ->> 'status' = 'invalid';
-  ASSERT public.app_login_resident(a, f1, '9000000001', 'x') ->> 'status' = 'invalid';
-  ASSERT public.app_login_resident(a, f1, '9000000009', 'flatpw') ->> 'status' = 'new_household_member';
-  ASSERT public.app_login_resident(a, f1, '9000000009', 'x') ->> 'status' = 'invalid';
-  ASSERT public.app_login_resident(a, NULL, '9000000009', 'flatpw') ->> 'status' = 'invalid';
+  ASSERT public.app_login_resident(a, 'T-101', '9000000001', 'flatpw') ->> 'status' = 'ok';
+  ASSERT public.app_login_resident(a, 't 101', '9000000001', 'flatpw') ->> 'status' = 'ok';
+  ASSERT public.app_login_resident(a, NULL, '9000000001', 'x') ->> 'status' = 'invalid';
+  ASSERT public.app_login_resident(b, 'T-101', '9000000001', 'flatpw') ->> 'status' = 'invalid';
+  ASSERT public.app_login_resident(a, 'T-101', '9000000001', 'x') ->> 'status' = 'invalid';
+  ASSERT public.app_login_resident(a, 'T-101', '9000000009', 'flatpw') ->> 'status' = 'new_household_member';
+  ASSERT public.app_login_resident(a, 'T-101', '9000000009', 'x') ->> 'status' = 'invalid';
+  ASSERT public.app_login_resident(a, 'T-999', '9000000009', 'flatpw') ->> 'status' = 'invalid';
   r := public.app_login_superadmin('tsuper', 'Sup#1');
   ASSERT r ->> 'status' = 'ok' AND r -> 'row' ->> 'totp_secret' = 'configured' AND NOT (r -> 'row') ? 'password', r::text;
 END $$;
@@ -59,7 +62,6 @@ SELECT pg_temp.check_logins();
 DO $$
 DECLARE
   a uuid := '00000000-0000-4000-8000-0000000000a1';
-  f1 uuid := '00000000-0000-4000-8000-0000000000f1';
   sup uuid := '00000000-0000-4000-8000-000000000005';
   code text := private.totp_code('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', floor(extract(epoch FROM clock_timestamp()) / 30)::bigint);
 BEGIN
@@ -70,8 +72,8 @@ BEGIN
   ASSERT public.app_verify_superadmin_totp(sup, code) ->> 'status' = 'ok';
 
   -- A new flatmate inherits the flat's password; resets and new accounts are hashed on write.
-  INSERT INTO public.resident_users (name, phone, password, flat_id, flat_number) VALUES ('Mate', '9000000002', '', f1, 'T-101');
-  ASSERT public.app_login_resident(a, f1, '9000000002', 'flatpw') ->> 'status' = 'ok';
+  INSERT INTO public.resident_users (name, phone, password, flat_id, flat_number) VALUES ('Mate', '9000000002', '', '00000000-0000-4000-8000-0000000000f1', 'T-101');
+  ASSERT public.app_login_resident(a, 'T-101', '9000000002', 'flatpw') ->> 'status' = 'ok';
   UPDATE public.guards SET password = 'reset1' WHERE guard_id = 'TG1';
   ASSERT (SELECT password FROM public.guards WHERE guard_id = 'TG1' AND society_id = a) = '';
   ASSERT public.app_login_guard(a, 'TG1', 'reset1') ->> 'status' = 'ok';
@@ -80,7 +82,7 @@ BEGIN
   -- Changing a password needs the current one, and covers the whole flat.
   ASSERT NOT public.app_change_password('resident', '00000000-0000-4000-8000-000000000004', 'bad', 'newflat');
   ASSERT public.app_change_password('resident', '00000000-0000-4000-8000-000000000004', 'flatpw', 'newflat');
-  ASSERT public.app_login_resident(a, f1, '9000000002', 'newflat') ->> 'status' = 'ok';
+  ASSERT public.app_login_resident(a, 'T-101', '9000000002', 'newflat') ->> 'status' = 'ok';
   ASSERT public.app_change_password('admin', '00000000-0000-4000-8000-000000000001', 'p#a&s s', 'newadm');
   ASSERT public.app_verify_password('admin', '00000000-0000-4000-8000-000000000001', ' newadm ');
   ASSERT NOT public.app_verify_password('guard', '00000000-0000-4000-8000-000000000002', 'reset1');
