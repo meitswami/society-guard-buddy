@@ -335,6 +335,8 @@ const AboutPage = () => {
             <span className="text-border">·</span>
             <Link to="/terms" className="text-xs text-primary hover:underline">Terms</Link>
             <span className="text-border">·</span>
+            <Link to="/refunds" className="text-xs text-primary hover:underline">Refunds</Link>
+            <span className="text-border">·</span>
             <Link to="/contact" className="text-xs text-primary hover:underline">Contact</Link>
           </div>
         </section>

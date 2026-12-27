@@ -11,6 +11,7 @@ import { EntryCapsBodySync } from "./components/EntryCapsBodySync";
 const NotFound = lazy(() => import("./pages/NotFound"));
 const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 const TermsOfServicePage = lazy(() => import("./pages/TermsOfServicePage"));
+const RefundPolicyPage = lazy(() => import("./pages/RefundPolicyPage"));
 const ContactPage = lazy(() => import("./pages/ContactPage"));
 const DeleteAccountPage = lazy(() => import("./pages/DeleteAccountPage"));
 const NewSocietySignupPage = lazy(() => import("./pages/NewSocietySignupPage"));
@@ -51,6 +52,7 @@ const App = () => (
           <Route path="/society-signup/status" element={<SocietySignupStatusPage />} />
           <Route path="/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/terms" element={<TermsOfServicePage />} />
+          <Route path="/refunds" element={<RefundPolicyPage />} />
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/delete-account" element={<DeleteAccountPage />} />
           <Route path="/about" element={<AboutPage />} />
