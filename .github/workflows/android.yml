@@ -46,6 +46,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Keep Gradle's downloads between builds: Maven Central refuses build machines that fetch too much (HTTP 429).
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle.kts
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
+            mobile/pubspec.lock
 
       - uses: subosito/flutter-action@v2
         with:
