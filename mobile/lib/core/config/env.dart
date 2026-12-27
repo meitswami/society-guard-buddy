@@ -27,7 +27,7 @@ abstract final class Env {
   /// Public URL of the web app (legal pages, signup, deep links). Optional.
   static String get webAppUrl {
     final v = _get('WEB_APP_URL');
-    return v.isNotEmpty ? v : 'https://evergreen-heights-society-guard-bud.vercel.app';
+    return v.isNotEmpty ? v : 'https://kutumbika.brandzaha.in';
   }
 
   /// Whether the app itself offers the paid society signup. Google Play and the App Store do not
