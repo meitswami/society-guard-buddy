@@ -10,7 +10,7 @@ Migration `20261226190000_private_tables.sql` limits every table to people who a
 
 | Who | Sees and changes |
 |-----|------------------|
-| Nobody logged in | Society names and flat numbers (through functions), branding, translated texts |
+| Nobody logged in | Branding, translated texts; up to 5 societies that match a search (see below) |
 | Resident | Shared society content; the own flat's visitors, payments, notifications, votes and family |
 | Guard | Gate work of the own society |
 | Admin | Everything of the own society |
@@ -19,6 +19,17 @@ Migration `20261226190000_private_tables.sql` limits every table to people who a
 The exact rule for each table is in the `private.set_access(...)` calls of the migration. Edge Functions that use the service role check their caller with `supabase/functions/_shared/caller.ts`.
 
 Client code: `src/lib/deviceSession.ts` and `src/lib/appLogin.ts` (web), `mobile/lib/core/supabase/device_session.dart` and `mobile/lib/services/auth_service.dart`.
+
+## Finding the society and flat before login
+
+Migration `20261227160000_private_login_lists.sql`. The server never hands out the list of societies or flats:
+
+- **OTP, resident:** `app_my_flats()` returns the flats that the verified number is registered on, in any society. `app_login_phone` accepts only one of those. Other numbers are told to ask the admin.
+- **Password, resident:** the person finds the society and types the flat number. A flat that does not exist gets the same answer, and the same limit on attempts, as a wrong password.
+- **Guard and admin:** they find the society, then log in.
+- **Finding a society:** `app_find_society()` needs its login code, or at least 3 letters of its name, and returns 5 at most. Admins see the login code under *Settings → Society address*.
+
+One phone can have a login on several flats. Choosing another flat means logging in again.
 
 ## Requirements
 
@@ -30,7 +41,7 @@ Client code: `src/lib/deviceSession.ts` and `src/lib/appLogin.ts` (web), `mobile
 
 `K` is `/var/www/kutumbika/backend/deploy/supabase/kutumbika-supabase.sh` on the server.
 
-1. `sudo bash $K update` backs up, applies `20261226150000_server_side_login.sql` and `20261226190000_private_tables.sql`, and updates the Edge Functions. Nothing changes for users yet: the rules let everyone through while the tables are "open".
+1. `sudo bash $K update` backs up, applies `20261226150000_server_side_login.sql`, `20261226190000_private_tables.sql` and `20261227160000_private_login_lists.sql`, and updates the Edge Functions. Nothing changes for users yet: the rules let everyone through while the tables are "open".
 2. Release the web app and the mobile app, and check every role's login. These versions do not work without step 1.
 3. When people have updated, close the tables: `sudo bash $K lock-tables`. To undo at any time: `sudo bash $K unlock-tables`.
 
@@ -44,7 +55,8 @@ App versions from before this change show no data once the tables are closed.
 - Everyone logs in once more after the tables are closed.
 - Fingerprint login has to be set up once more on each device.
 - Changing a password logs out the person's other devices and removes their fingerprints.
-- After an OTP, a phone that is not registered on the flat is told to ask the admin or to use the flat password. Before, any phone could join any flat. To allow that again: `UPDATE private.login_settings SET otp_self_join = true;`
+- After an OTP, a phone that is not registered on any flat is told to ask the admin. Before, any phone could join any flat.
+- The login page no longer lists societies and flats.
 - "Forgot password" asks the society's admin for a new password. The emailed code never worked, because its Edge Function does not exist.
 
 ## Adding a table

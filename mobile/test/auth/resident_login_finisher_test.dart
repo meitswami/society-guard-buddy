@@ -7,7 +7,7 @@ import 'package:kutumbika_mobile/features/auth/widgets/resident_otp_onboarding.d
 import 'package:kutumbika_mobile/services/auth_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _row = {'id': 'r1', 'name': 'Asha', 'phone': '9876543210', 'flat_id': 'f1', 'flat_number': 'A-1'};
+const _row = {'id': 'r1', 'name': 'Asha', 'phone': '9876543210', 'flat_id': 'f1', 'flat_number': 'A-1', 'society_id': 's1', 'society_name': 'Green Park'};
 
 class _Run {
   final joins = <(String, Map<String, dynamic>)>[];
@@ -53,6 +53,7 @@ void main() {
   testWidgets('a known resident goes straight in', (tester) async {
     final run = await _start(tester, const LoginReply('ok', row: _row));
     expect(run.result!.user.flatNumber, 'A-1');
+    expect((run.result!.societyId, run.result!.societyName), ('s1', 'Green Park'));
     expect(run.result!.openFamilyTab, isFalse);
     expect(run.joins, isEmpty);
   });

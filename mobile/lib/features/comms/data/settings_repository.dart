@@ -44,13 +44,17 @@ class SocietyAddress {
       this.address = '',
       this.city = '',
       this.state = '',
-      this.pincode = ''});
+      this.pincode = '',
+      this.loginCode = ''});
 
   final String name;
   final String address;
   final String city;
   final String state;
   final String pincode;
+
+  /// What residents and guards may type to find the society on the login screen.
+  final String loginCode;
 }
 
 class GeofenceRow {
@@ -200,7 +204,7 @@ class SettingsRepository {
   Future<SocietyAddress> loadAddress(String societyId) async {
     final row = await db
         .from('societies')
-        .select('name, address, city, state, pincode')
+        .select('name, address, city, state, pincode, login_code')
         .eq('id', societyId)
         .maybeSingle();
     String s(String k) => row?[k]?.toString() ?? '';
@@ -209,7 +213,8 @@ class SettingsRepository {
         address: s('address'),
         city: s('city'),
         state: s('state'),
-        pincode: s('pincode'));
+        pincode: s('pincode'),
+        loginCode: s('login_code'));
   }
 
   Future<void> saveAddress(String societyId, Map<String, dynamic> patch) async {

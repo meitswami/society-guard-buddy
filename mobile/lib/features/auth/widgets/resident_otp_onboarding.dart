@@ -10,8 +10,10 @@ import '../../../utils/member_categories.dart';
 
 /// Result of a resident login (web `ResidentLoginPayload`).
 class ResidentLoginResult {
-  const ResidentLoginResult(this.user, {this.openFamilyTab = false});
+  const ResidentLoginResult(this.user, {required this.societyId, required this.societyName, this.openFamilyTab = false});
   final ResidentUser user;
+  final String societyId;
+  final String societyName;
 
   /// The first primary of an empty flat lands on the Family tab (web `openFamilyTab`).
   final bool openFamilyTab;
@@ -73,7 +75,12 @@ class ResidentLoginFinisher {
       onError(loginErrorKey(current.status));
       return null;
     }
-    return ResidentLoginResult(ResidentUser.fromRow(row), openFamilyTab: firstLogin);
+    return ResidentLoginResult(
+      ResidentUser.fromRow(row),
+      societyId: row['society_id'] as String,
+      societyName: (row['society_name'] as String?) ?? '',
+      openFamilyTab: firstLogin,
+    );
   }
 
   /// The `app_join_flat` answers for [step]; null when the person cancels.

@@ -194,7 +194,7 @@ class ResidentRepository {
       final ins = await db.from('members').insert(plan.payload).select('id').single();
       memberId = ins['id'].toString();
       if (!plan.restricted && form.phone.isNotEmpty) {
-        final existing = await db.from('resident_users').select('id').eq('phone', form.phone).limit(1).maybeSingle();
+        final existing = await db.from('resident_users').select('id').eq('phone', form.phone).eq('flat_id', flatId).limit(1).maybeSingle();
         if (existing == null) {
           // A blank password makes the database reuse the flat's shared one.
           await db.from('resident_users').insert({

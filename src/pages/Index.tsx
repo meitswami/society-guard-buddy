@@ -6,11 +6,7 @@ import { readPersistedSession, writePersistedSession, clearPersistedSession } fr
 import type { TabType } from '@/types';
 import { permissionsFromAdminJoin, type AdminPanelPermissions } from '@/lib/adminPermissions';
 import UnifiedLoginPage from '@/pages/UnifiedLoginPage';
-import SocietyLoginGate from '@/components/SocietyLoginGate';
-import { useUnifiedLoginFlow } from '@/hooks/use-unified-login-flow';
-import { useShowSuperadminLogin } from '@/hooks/use-show-superadmin-login';
 import BottomNav from '@/components/BottomNav';
-import { LoginFooter } from '@/components/LoginFooter';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { useGuardGeofenceMonitor } from '@/hooks/useGuardGeofenceMonitor';
 import { toast } from 'sonner';
@@ -19,12 +15,6 @@ import { isKioskLocked } from '@/lib/kiosk/kioskSettings';
 const AdminDashboard = lazy(() => import('@/pages/AdminDashboard'));
 const ResidentDashboard = lazy(() => import('@/pages/ResidentDashboard'));
 const SuperadminDashboard = lazy(() => import('@/pages/SuperadminDashboard'));
-
-const LoginPage = lazy(() => import('@/pages/LoginPage'));
-const ResidentLoginPage = lazy(() => import('@/pages/ResidentLoginPage'));
-const AdminLoginPage = lazy(() => import('@/pages/AdminLoginPage'));
-const SuperadminLoginPage = lazy(() => import('@/pages/SuperadminLoginPage'));
-const GuardLoginPreview = lazy(() => import('@/components/GuardLoginPreview'));
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const VisitorEntryPage = lazy(() => import('@/pages/VisitorEntryPage'));
@@ -46,20 +36,14 @@ const RouteFallback = () => (
   </div>
 );
 
-type UserMode = 'choosing' | 'guard' | 'resident' | 'admin' | 'superadmin';
-
 const AppContent = () => {
   const { currentGuard, theme, societyId, setSocietyId, loadVisitors, loadResidentVehicles, loadBlacklist, loadFlats, loadMembers, hydrateGuardSession } = useStore();
   const { t } = useLanguage();
   useGuardGeofenceMonitor(currentGuard);
-  const useUnifiedLogin = useUnifiedLoginFlow();
-  const [guardPreviewOpen, setGuardPreviewOpen] = useState(false);
-  const showSuperadminEntry = useShowSuperadminLogin();
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const guardTabRef = useRef<TabType>('dashboard');
   const guardExitBackTsRef = useRef(0);
   const [sessionChecked, setSessionChecked] = useState(false);
-  const [userMode, setUserMode] = useState<UserMode>('choosing');
   const [residentUser, setResidentUser] = useState<{ id: string; name: string; phone: string; flatId: string; flatNumber: string } | null>(null);
   const [adminUser, setAdminUser] = useState<{
     id: string;
@@ -69,7 +53,6 @@ const AppContent = () => {
     permissions: AdminPanelPermissions;
   } | null>(null);
   const [superadminUser, setSuperadminUser] = useState<{ id: string; name: string; username: string } | null>(null);
-  const [loginSociety, setLoginSociety] = useState<{ id: string; name: string } | null>(null);
 
   const goHome = useCallback(() => setActiveTab('dashboard'), []);
 
@@ -219,8 +202,6 @@ const AppContent = () => {
             void endServerSession();
             clearPersistedSession();
             setSuperadminUser(null);
-            setUserMode('choosing');
-            setLoginSociety(null);
           }}
         />
       </Suspense>
@@ -238,7 +219,6 @@ const AppContent = () => {
             clearPersistedSession();
             setAdminUser(null);
             setSocietyId(null);
-            setUserMode('choosing');
           }}
         />
       </Suspense>
@@ -256,158 +236,35 @@ const AppContent = () => {
             clearPersistedSession();
             setResidentUser(null);
             setSocietyId(null);
-            setUserMode('choosing');
           }}
         />
       </Suspense>
     );
   }
 
-  // Show login chooser or specific login
   if (!currentGuard) {
-    // Phone & tablet: single unified login page
-    if (useUnifiedLogin) {
-      return (
-        <UnifiedLoginPage
-          onGuardLogin={() => {}}
-          onResidentLogin={(resident) => {
-            const sid = useStore.getState().societyId;
-            if (sid) {
-              setSocietyId(sid);
-              writePersistedSession({ v: 1, role: 'resident', societyId: sid, resident });
-            }
-            setResidentUser(resident);
-          }}
-          onAdminLogin={(admin) => {
-            const sid = admin.societyId ?? useStore.getState().societyId;
-            setSocietyId(sid ?? admin.societyId);
-            if (sid) writePersistedSession({ v: 1, role: 'admin', societyId: sid, admin });
-            setAdminUser(admin);
-          }}
-          onSuperadminLogin={(sa) => {
-            writePersistedSession({ v: 1, role: 'superadmin', superadmin: sa });
-            setSuperadminUser(sa);
-          }}
-        />
-      );
-    }
-
-    if (userMode === 'superadmin') {
-      return (
-        <Suspense fallback={<RouteFallback />}>
-          <SuperadminLoginPage
-            onLogin={(sa) => {
-              writePersistedSession({ v: 1, role: 'superadmin', superadmin: sa });
-              setSuperadminUser(sa);
-            }}
-            onBack={() => setUserMode('choosing')}
-          />
-        </Suspense>
-      );
-    }
-
-    if (!loginSociety) {
-      return (
-        <SocietyLoginGate
-          onContinue={(s) => setLoginSociety(s)}
-          onSuperadmin={showSuperadminEntry ? () => setUserMode('superadmin') : undefined}
-        />
-      );
-    }
-
-    if (userMode === 'choosing') {
-      return (
-        <div className="relative flex min-h-screen flex-col items-center justify-center bg-background px-6 pb-36">
-          <div className="flex w-full max-w-sm flex-col items-center gap-4">
-            <div className="flex flex-col items-center mb-4">
-              <h1 className="page-title text-2xl text-center">{t('app.name')}</h1>
-              <p className="text-muted-foreground text-sm mt-1 text-center">{t('app.subtitle')}</p>
-              <p className="text-muted-foreground/80 text-xs mt-1 text-center">{t('app.tagline')}</p>
-              <p className="text-xs text-primary font-medium mt-3 text-center px-2">{loginSociety.name}</p>
-              <button
-                type="button"
-                className="text-[11px] text-muted-foreground underline mt-1"
-                onClick={() => setLoginSociety(null)}
-              >
-                {t('login.changeSociety')}
-              </button>
-            </div>
-            <button onClick={() => setUserMode('guard')}
-              className="btn-primary w-full py-4 text-base">
-              🛡️ {t('login.guardLogin')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setGuardPreviewOpen(true)}
-              className="w-full py-3 text-sm rounded-xl border border-primary/30 text-primary font-medium hover:bg-primary/5 transition-colors"
-            >
-              {t('guard.preview.open')}
-            </button>
-            <button onClick={() => setUserMode('resident')}
-              className="w-full py-4 text-base rounded-xl bg-secondary text-secondary-foreground font-semibold hover:opacity-90 transition-opacity">
-              🏠 {t('resident.loginTitle')}
-            </button>
-            <button onClick={() => setUserMode('admin')}
-              className="w-full py-3 text-sm rounded-xl border border-border text-muted-foreground font-medium hover:bg-muted transition-colors">
-              ⚙️ {t('login.adminLogin')}
-            </button>
-            {showSuperadminEntry && (
-            <button onClick={() => setUserMode('superadmin')}
-              className="w-full py-2 text-xs rounded-xl text-muted-foreground/60 font-medium hover:text-muted-foreground transition-colors">
-              👑 {t('login.superadminLogin')}
-            </button>
-            )}
-          </div>
-          <LoginFooter />
-          {guardPreviewOpen && (
-            <Suspense fallback={null}>
-              <GuardLoginPreview variant="fullscreen" onClose={() => setGuardPreviewOpen(false)} />
-            </Suspense>
-          )}
-        </div>
-      );
-    }
-
-    if (userMode === 'admin') {
-      return (
-        <Suspense fallback={<RouteFallback />}>
-          <AdminLoginPage
-            societyId={loginSociety.id}
-            onLogin={(admin) => {
-              const sid = admin.societyId ?? loginSociety.id;
-              setSocietyId(sid);
-              writePersistedSession({ v: 1, role: 'admin', societyId: sid, admin });
-              setAdminUser(admin);
-            }}
-            onBack={() => setUserMode('choosing')}
-          />
-        </Suspense>
-      );
-    }
-
-    if (userMode === 'resident') {
-      return (
-        <Suspense fallback={<RouteFallback />}>
-          <ResidentLoginPage
-            societyId={loginSociety.id}
-            onLogin={(resident) => {
-              setSocietyId(loginSociety.id);
-              writePersistedSession({ v: 1, role: 'resident', societyId: loginSociety.id, resident });
-              setResidentUser(resident);
-            }}
-            onSwitchToGuard={() => setUserMode('guard')}
-          />
-        </Suspense>
-      );
-    }
-
     return (
-      <Suspense fallback={<RouteFallback />}>
-        <LoginPage
-          societyId={loginSociety.id}
-          onSwitchToResident={() => setUserMode('resident')}
-        />
-      </Suspense>
+      <UnifiedLoginPage
+        onGuardLogin={() => {}}
+        onResidentLogin={(resident) => {
+          const sid = useStore.getState().societyId;
+          if (sid) {
+            setSocietyId(sid);
+            writePersistedSession({ v: 1, role: 'resident', societyId: sid, resident });
+          }
+          setResidentUser(resident);
+        }}
+        onAdminLogin={(admin) => {
+          const sid = admin.societyId ?? useStore.getState().societyId;
+          setSocietyId(sid ?? admin.societyId);
+          if (sid) writePersistedSession({ v: 1, role: 'admin', societyId: sid, admin });
+          setAdminUser(admin);
+        }}
+        onSuperadminLogin={(sa) => {
+          writePersistedSession({ v: 1, role: 'superadmin', superadmin: sa });
+          setSuperadminUser(sa);
+        }}
+      />
     );
   }
 

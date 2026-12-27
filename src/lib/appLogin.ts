@@ -28,6 +28,8 @@ export type ResidentLoginRow = {
   society_id: string;
 };
 
+export type MyFlat = { flat_id: string; flat_number: string; society_id: string; society_name: string };
+
 export type SuperadminLoginRow = {
   id: string;
   name: string;
@@ -69,14 +71,14 @@ export const loginGuard = (societyId: string, guardId: string, password: string)
 export type ResidentLoginResult = LoginResult<ResidentLoginRow, ResidentStatus>;
 
 /**
- * `new_household_member`: the flat's shared password is right, but this phone has no login yet;
- * continue with finishResidentLogin. `other_flat`: the phone is registered on another flat.
- * Pass `flatId: null` to look the phone up in the whole society.
+ * `new_household_member`: the flat's shared password is right, but this phone has no login there
+ * yet; continue with finishResidentLogin. `other_flat`: right password, but for another flat. A flat
+ * number that does not exist is `invalid`, like a wrong password.
  */
-export const loginResident = (societyId: string, flatId: string | null, phone: string, password: string) =>
+export const loginResident = (societyId: string, flatNumber: string, phone: string, password: string) =>
   callLogin<ResidentLoginRow, ResidentStatus>('app_login_resident', {
     p_society_id: societyId,
-    p_flat_id: flatId,
+    p_flat_number: flatNumber,
     p_phone: phone,
     p_password: password,
   });
@@ -85,12 +87,19 @@ export const loginResident = (societyId: string, flatId: string | null, phone: s
 export const loginGuardByPhone = (societyId: string) =>
   callLogin<GuardLoginRow, 'password_mode' | 'not_verified'>('app_login_phone', { p_kind: 'guard', p_society_id: societyId });
 
-export const loginResidentByPhone = (societyId: string, flatId: string | null) =>
-  callLogin<ResidentLoginRow, ResidentStatus>('app_login_phone', {
-    p_kind: 'resident',
-    p_society_id: societyId,
-    p_flat_id: flatId,
-  });
+export const loginResidentByPhone = (flatId: string) =>
+  callLogin<ResidentLoginRow, ResidentStatus>('app_login_phone', { p_kind: 'resident', p_flat_id: flatId });
+
+/** After `verifyPhoneOnServer`: the flats this phone is registered on, in any society. */
+export async function fetchMyFlats(): Promise<{ status: string; flats: MyFlat[] }> {
+  const { data, error } = await supabase.rpc('app_my_flats' as never);
+  if (error || !data) {
+    console.error('[app_my_flats]', error);
+    return { status: 'error', flats: [] };
+  }
+  const reply = data as unknown as { status: string; flats?: MyFlat[] };
+  return { status: reply.status, flats: reply.flats ?? [] };
+}
 
 export type JoinDetails = {
   p_name?: string;
@@ -130,6 +139,7 @@ export function loginErrorKey(status: string): string {
   if (status === 'error' || status === 'not_verified') return 'login.connectionProblem';
   if (status === 'other_flat') return 'login.onboard.phoneOtherFlat';
   if (status === 'ask_admin') return 'login.onboard.askAdmin';
+  if (status === 'staff_no_app') return 'login.onboard.staffNoAppBody';
   if (status === 'password_mode') return 'login.guardOtpPasswordMode';
   return 'login.invalidCredentials';
 }

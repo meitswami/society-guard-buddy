@@ -10,15 +10,20 @@ void main() {
   });
 
   test('biometric button visibility (web showBiometric)', () {
-    bool show({bool supported = true, String society = 's', bool sa = false, LoginRole? role = LoginRole.guard, String flat = ''}) =>
-        showBiometricLogin(deviceSupported: supported, societyId: society, superadminMode: sa, role: role, flatId: flat);
+    bool show({bool supported = true, bool sa = false, LoginRole role = LoginRole.guard}) =>
+        showBiometricLogin(deviceSupported: supported, superadminMode: sa, role: role);
     expect(show(), isTrue);
+    expect(show(role: LoginRole.resident), isTrue);
     expect(show(supported: false), isFalse);
-    expect(show(society: ''), isFalse);
     expect(show(sa: true), isFalse);
-    expect(show(role: null), isFalse);
-    expect(show(role: LoginRole.resident), isFalse);
-    expect(show(role: LoginRole.resident, flat: 'f'), isTrue);
+    expect(show(role: LoginRole.admin), isFalse);
+  });
+
+  test('only a resident with an OTP does not name a society', () {
+    expect(loginNeedsSociety(LoginRole.resident, LoginMode.otp), isFalse);
+    expect(loginNeedsSociety(LoginRole.resident, LoginMode.credentials), isTrue);
+    expect(loginNeedsSociety(LoginRole.guard, LoginMode.otp), isTrue);
+    expect(loginNeedsSociety(LoginRole.admin, LoginMode.credentials), isTrue);
   });
 
   test('role keys', () {

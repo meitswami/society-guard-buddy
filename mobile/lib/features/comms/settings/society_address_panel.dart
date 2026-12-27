@@ -23,6 +23,7 @@ class _SocietyAddressPanelState extends State<SocietyAddressPanel> {
   final _state = TextEditingController();
   final _pincode = TextEditingController();
   String _name = '';
+  String _loginCode = '';
   bool _loading = true;
   bool _saving = false;
 
@@ -50,6 +51,7 @@ class _SocietyAddressPanelState extends State<SocietyAddressPanel> {
     try {
       final a = await _repo.loadAddress(widget.societyId);
       _name = a.name;
+      _loginCode = a.loginCode;
       _address.text = a.address;
       _city.text = a.city;
       _state.text = a.state;
@@ -112,6 +114,14 @@ class _SocietyAddressPanelState extends State<SocietyAddressPanel> {
             if (_name.isNotEmpty) ...[
               Text(_name,
                   style: AppText.bodyMedium(context).copyWith(fontSize: 12)),
+              const SizedBox(height: 12)
+            ],
+            if (_loginCode.isNotEmpty) ...[
+              SelectableText('${context.t('settings.loginCode')}: $_loginCode',
+                  style: AppText.mono(context, size: 14)),
+              const SizedBox(height: 2),
+              Text(context.t('settings.loginCodeHint'),
+                  style: AppText.tiny(context).copyWith(height: 1.4)),
               const SizedBox(height: 12)
             ],
             AppTextField(

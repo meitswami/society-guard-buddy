@@ -209,59 +209,6 @@ class _SelectSheetState<T> extends State<_SelectSheet<T>> {
   }
 }
 
-/// Web `SocietyListStatus`: shown under the society picker when the list failed / is empty.
-class SocietyListStatus extends StatelessWidget {
-  const SocietyListStatus({super.key, required this.loading, required this.error, required this.count, required this.onRetry});
-
-  final bool loading;
-  final String? error;
-  final int count;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final key = societyListStatusKey(loading: loading, error: error, count: count);
-    if (key == null) return const SizedBox.shrink();
-    final t = context.tokens;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTokens.tint(t.destructive, 0.05),
-        border: Border.all(color: AppTokens.tint(t.destructive, 0.3)),
-        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-      ),
-      child: Row(
-        children: [
-          Expanded(child: Text(context.t(key), style: TextStyle(fontSize: 12, height: 1.35, color: t.destructive))),
-          const SizedBox(width: 8),
-          Material(
-            color: t.secondary,
-            borderRadius: BorderRadius.circular(6),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(6),
-              onTap: onRetry,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.refresh, size: 14, color: t.secondaryForeground),
-                    const SizedBox(width: 4),
-                    Text(
-                      context.t('login.retry'),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: t.secondaryForeground),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Web "Register a new society" gradient CTA (`from-primary via-cyan-400 to-primary`).
 class RegisterSocietyCta extends StatefulWidget {
   const RegisterSocietyCta({super.key, required this.onTap});

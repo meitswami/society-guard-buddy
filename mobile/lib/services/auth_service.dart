@@ -39,12 +39,30 @@ class LoginReply {
   final String? name;
 }
 
+/// A flat that the phone verified by OTP is registered on (web `MyFlat`).
+class MyFlat {
+  const MyFlat({required this.flatId, required this.flatNumber, required this.societyId, required this.societyName});
+
+  final String flatId;
+  final String flatNumber;
+  final String societyId;
+  final String societyName;
+
+  factory MyFlat.fromRow(Map<String, dynamic> r) => MyFlat(
+        flatId: r['flat_id'] as String,
+        flatNumber: (r['flat_number'] as String?) ?? '',
+        societyId: r['society_id'] as String,
+        societyName: (r['society_name'] as String?) ?? '',
+      );
+}
+
 /// Translation key of the message for a login that did not succeed (web `loginErrorKey`).
 String loginErrorKey(String status) => switch (status) {
       'locked' => 'login.tooManyAttempts',
       'error' || 'not_verified' => 'login.connectionProblem',
       'other_flat' => 'login.onboard.phoneOtherFlat',
       'ask_admin' => 'login.onboard.askAdmin',
+      'staff_no_app' => 'login.onboard.staffNoAppBody',
       'password_mode' => 'login.guardOtpPasswordMode',
       _ => 'login.invalidCredentials',
     };
@@ -104,22 +122,34 @@ class AuthService {
     return reply.row == null ? null : guardFromRow(reply.row!);
   }
 
+  /// The flat number is typed: the answer is the same for a wrong password, phone or flat number.
   /// `new_household_member` means the flat's shared password is right but this phone has no login
   /// yet; continue with `ResidentLoginFinisher`.
   Future<LoginReply> loginResident({
     required String societyId,
-    required String flatId,
+    required String flatNumber,
     required String phone,
     required String password,
   }) =>
-      _login('app_login_resident', {'p_society_id': societyId, 'p_flat_id': flatId, 'p_phone': phone, 'p_password': password});
+      _login('app_login_resident', {'p_society_id': societyId, 'p_flat_number': flatNumber, 'p_phone': phone, 'p_password': password});
 
   /// After [verifyPhoneOnServer]: logs in the guard who owns the phone that was just verified.
   Future<LoginReply> loginGuardByPhone(String societyId) => _login('app_login_phone', {'p_kind': 'guard', 'p_society_id': societyId});
 
-  /// After [verifyPhoneOnServer]: logs in the resident who owns the phone that was just verified.
-  Future<LoginReply> loginResidentByPhone(String societyId, String flatId) =>
-      _login('app_login_phone', {'p_kind': 'resident', 'p_society_id': societyId, 'p_flat_id': flatId});
+  /// After [verifyPhoneOnServer]: logs in to one of the flats from [fetchMyFlats].
+  Future<LoginReply> loginResidentByPhone(String flatId) => _login('app_login_phone', {'p_kind': 'resident', 'p_flat_id': flatId});
+
+  /// After [verifyPhoneOnServer]: the flats that the phone is registered on, in any society.
+  /// `status` is `ok`, `not_verified`, `ask_admin` (no flat) or `staff_no_app`.
+  Future<({String status, List<MyFlat> flats})> fetchMyFlats() async {
+    if (!Env.isConfigured) return (status: 'ask_admin', flats: const <MyFlat>[]);
+    final reply = Map<String, dynamic>.from(await _db.rpc('app_my_flats') as Map);
+    final flats = (reply['flats'] as List?) ?? const [];
+    return (
+      status: '${reply['status']}',
+      flats: [for (final f in flats) MyFlat.fromRow(Map<String, dynamic>.from(f as Map))],
+    );
+  }
 
   /// Adds the phone that just logged in to the flat. [details] are the `p_*` answers of the step.
   Future<LoginReply> joinFlat(String step, Map<String, dynamic> details) => _login('app_join_flat', {'p_action': step, ...details});

@@ -72,6 +72,7 @@ INSERT INTO public.parking_spaces (space_number, society_id, allocated_flat_id) 
 INSERT INTO public.visitors (name, phone, flat_number, guard_id, guard_name, society_id) VALUES
   ('Theirs', '1', 'A-2', 'XA', 'g', pg_temp.society('a')), ('Same number in B', '1', 'xa', 'XB', 'g', pg_temp.society('b'));
 INSERT INTO public.meetings (title, society_id, published) VALUES ('draft', pg_temp.society('a'), false);
+UPDATE public.societies SET name = 'Green Hills', login_code = 'C0DE1234' WHERE id = pg_temp.society('a');
 UPDATE public.admins SET password = 'adminpw', admin_id = upper(admin_id);
 UPDATE public.guards SET password = 'guardpw', guard_id = upper(guard_id);
 UPDATE public.resident_users SET password = 'flatpw' WHERE id IN (pg_temp.society('a'), pg_temp.society('b'));
@@ -116,8 +117,10 @@ BEGIN
       ASSERT pg_temp.seen(t) = 0 OR t IN ('society_content_translations', 'platform_branding'), format('device %s reads %s', who, t);
       ASSERT pg_temp.did(format('DELETE FROM public.%I', t)) <= 0, format('device %s deletes from %s', who, t);
     END LOOP;
-    ASSERT (SELECT count(*) FROM public.app_login_societies()) >= 2;
-    ASSERT (SELECT count(*) FROM public.app_login_flats(pg_temp.society('a'))) = 2;
+    ASSERT (SELECT count(*) FROM public.app_find_society('')) = 0 AND (SELECT count(*) FROM public.app_find_society('xa')) = 0
+      AND (SELECT count(*) FROM public.app_find_society('%%%')) = 0, 'no list of societies';
+    ASSERT (SELECT string_agg(name, ',') FROM public.app_find_society(' hILl')) = 'Green Hills', 'part of the name';
+    ASSERT (SELECT string_agg(name, ',') FROM public.app_find_society('c0de1234')) = 'Green Hills', 'the code';
     ASSERT pg_temp.did($q$INSERT INTO public.audit_logs (event_type, user_type) VALUES ('login_failed', 'admin')$q$) = 1;
     ASSERT pg_temp.did($q$INSERT INTO public.audit_logs (event_type, user_type) VALUES ('login_success', 'admin')$q$) = -1;
     ASSERT pg_temp.did($q$SELECT * FROM private.login_secrets$q$) = -1, 'private tables';
@@ -143,7 +146,7 @@ BEGIN
   PERFORM pg_temp.act_as(2);
   ASSERT public.app_login_guard(a, 'xa', 'guardpw') ->> 'status' = 'ok';
   PERFORM pg_temp.act_as(3);
-  ASSERT public.app_login_resident(a, a, '9000000001', 'flatpw') ->> 'status' = 'ok';
+  ASSERT public.app_login_resident(a, 'xa', '9000000001', 'flatpw') ->> 'status' = 'ok';
   r := public.app_current_session();
   ASSERT r ->> 'kind' = 'resident' AND (r ->> 'society_id')::uuid = a AND (r ->> 'locked')::boolean, r::text;
 END $$;
@@ -266,24 +269,59 @@ SELECT pg_temp.act_as(5);
 DO $$
 DECLARE a uuid := pg_temp.society('a'); f2 uuid := 'a1a1a1a1-0000-4000-8000-0000000000f2'; r jsonb;
 BEGIN
-  ASSERT public.app_login_phone('resident', a, a) ->> 'status' = 'not_verified', 'a phone nobody verified';
+  ASSERT public.app_my_flats() ->> 'status' = 'not_verified' AND
+    public.app_login_phone('resident', NULL, a) ->> 'status' = 'not_verified', 'a phone nobody verified';
   PERFORM pg_temp.act_as(6);
-  ASSERT public.app_login_phone('resident', a, f2) ->> 'status' = 'other_flat';
-  ASSERT public.app_login_phone('resident', a, a) ->> 'status' = 'ok';
+  r := public.app_my_flats();
+  ASSERT jsonb_array_length(r -> 'flats') = 1 AND r #>> '{flats,0,flat_id}' = a::text AND r #>> '{flats,0,society_name}' = 'Green Hills', r::text;
+  ASSERT public.app_login_phone('resident', NULL, f2) ->> 'status' = 'ask_admin', 'not one of the own flats';
+  r := public.app_login_phone('resident', NULL, a);
+  ASSERT r ->> 'status' = 'ok' AND r #>> '{row,society_name}' = 'Green Hills', r::text;
   PERFORM pg_temp.act_as(7);
-  ASSERT public.app_login_phone('resident', a, f2) ->> 'status' = 'ask_admin', 'a stranger with a working phone stays out';
+  ASSERT public.app_my_flats() = '{"status": "ask_admin"}' AND
+    public.app_login_phone('resident', NULL, f2) ->> 'status' = 'ask_admin', 'a stranger with a working phone stays out';
   ASSERT public.app_join_flat('new_member', 'X', NULL, 'family') ->> 'status' = 'invalid';
   -- With the flat password the same phone may join.
-  ASSERT public.app_login_resident(a, a, '9111111111', 'wrong') ->> 'status' = 'invalid';
-  r := public.app_login_resident(a, a, '9111111111', 'flatpw');
+  ASSERT public.app_login_resident(a, 'xa', '9111111111', 'wrong') ->> 'status' = 'invalid';
+  r := public.app_login_resident(a, 'xa', '9111111111', 'flatpw');
   ASSERT r ->> 'status' = 'new_household_member' AND public.app_current_session() ->> 'kind' IS NULL, r::text;
   r := public.app_join_flat(r ->> 'step', 'New Member', 'Male', 'family');
   ASSERT r ->> 'status' = 'ok' AND public.app_current_session() ->> 'flat_id' = a::text, r::text;
   PERFORM public.app_logout();
   ASSERT pg_temp.seen('flats') = 0, 'logout';
-  ASSERT public.app_login_resident(a, a, '9111111111', 'flatpw') ->> 'status' = 'ok', 'the flat password works for the new login';
+  ASSERT public.app_login_resident(a, 'xa', '9111111111', 'flatpw') ->> 'status' = 'ok', 'the flat password works for the new login';
   -- Right password, wrong flat.
-  ASSERT public.app_login_resident(a, f2, '9111111111', 'flatpw') ->> 'status' = 'other_flat';
+  ASSERT public.app_login_resident(a, 'a 2', '9111111111', 'flatpw') ->> 'status' = 'other_flat';
+END $$;
+
+-- The owner of a flat in both societies picks one of the two; a closed society disappears.
+SELECT pg_temp.act_as(0);
+RESET ROLE;
+INSERT INTO public.flats (flat_number, society_id) VALUES ('A-3', pg_temp.society('a'));
+UPDATE public.flats SET owner_phone = '+91-93333 33333' WHERE id IN ('a1a1a1a1-0000-4000-8000-0000000000f2', pg_temp.society('b'));
+INSERT INTO public.members (id, flat_id, name, phone, relation) VALUES (gen_random_uuid(), 'a1a1a1a1-0000-4000-8000-0000000000f2', 'Owner', '9333333333', 'owner'),
+  (gen_random_uuid(), pg_temp.society('b'), 'Owner', '9333333333', 'owner'), (gen_random_uuid(), pg_temp.society('b'), 'Cook', '9444444444', 'cook');
+SELECT public.app_record_verified_phone(pg_temp.device(9), '9333333333'), public.app_record_verified_phone(pg_temp.device(10), '9444444444');
+SELECT pg_temp.act_as(9);
+DO $$ BEGIN
+  ASSERT jsonb_array_length(public.app_my_flats() -> 'flats') = 2;
+  ASSERT public.app_login_phone('resident', NULL, 'a1a1a1a1-0000-4000-8000-0000000000f2') ->> 'status' = 'ok';
+  ASSERT public.app_login_phone('resident', NULL, pg_temp.society('b')) ->> 'status' = 'ok', 'one phone, a login on each flat';
+  ASSERT public.app_current_session() ->> 'society_id' = pg_temp.society('b')::text;
+  -- A flat that does not exist gets the same answers as one that does, up to the lock.
+  FOR i IN 1..11 LOOP
+    ASSERT public.app_login_resident(pg_temp.society('a'), 'Z-9', '9222222222', 'x') = public.app_login_resident(pg_temp.society('a'), 'A-3', '9222222222', 'x'), 'try ' || i;
+  END LOOP;
+  ASSERT public.app_login_resident(pg_temp.society('a'), 'Z-9', '9222222222', 'x') ->> 'status' = 'locked';
+  PERFORM pg_temp.act_as(10);
+  ASSERT public.app_my_flats() ->> 'status' = 'staff_no_app';
+END $$;
+RESET ROLE;
+UPDATE public.societies SET is_active = false WHERE id = pg_temp.society('b');
+SELECT pg_temp.act_as(9);
+DO $$ BEGIN
+  ASSERT jsonb_array_length(public.app_my_flats() -> 'flats') = 1;
+  ASSERT public.app_login_admin(pg_temp.society('b'), 'xb', 'adminpw') ->> 'status' = 'invalid', 'a society that is switched off';
 END $$;
 
 SELECT pg_temp.act_as(3);

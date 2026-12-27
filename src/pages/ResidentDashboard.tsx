@@ -889,7 +889,7 @@ const ResidentDashboard = ({ resident, onLogout }: Props) => {
       }
       memberId = ins.id;
       if (!restricted && memberForm.phone) {
-        const { data: existing } = await supabase.from('resident_users').select('id').eq('phone', memberForm.phone).maybeSingle();
+        const { data: existing } = await supabase.from('resident_users').select('id').eq('phone', memberForm.phone).eq('flat_id', resident.flatId).maybeSingle();
         if (!existing) {
           // A blank password makes the database reuse the flat's shared one.
           await supabase.from('resident_users').insert({

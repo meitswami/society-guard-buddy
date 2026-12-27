@@ -9,6 +9,7 @@ export type ResidentLoginPayload = {
   phone: string;
   flatId: string;
   flatNumber: string;
+  societyId: string;
   openFamilyTab?: boolean;
 };
 
@@ -245,6 +246,7 @@ export async function finishResidentLogin(
     phone: row.phone,
     flatId: row.flat_id,
     flatNumber: row.flat_number,
+    societyId: row.society_id,
     ...(firstLogin ? { openFamilyTab: true } : {}),
   };
 }

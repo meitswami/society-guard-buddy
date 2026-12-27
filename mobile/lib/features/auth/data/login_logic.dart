@@ -18,13 +18,6 @@ LoginRole? loginRoleFromKey(String? key) => switch (key) {
 /// Web `useShowSuperadminLogin`: the superadmin entry shows only on desktop-wide screens (≥ 1024).
 bool showSuperadminEntryForWidth(double width) => width >= 1024;
 
-/// Web `SocietyListStatus`: which message to show under the society picker
-/// (null → hidden: while loading, or when the list loaded with societies).
-String? societyListStatusKey({required bool loading, required String? error, required int count}) {
-  if (loading || (error == null && count > 0)) return null;
-  return error != null ? 'login.societiesLoadFailed' : 'login.societiesEmpty';
-}
-
 /// Phone typed into a phone box: digits only, first 10 kept (web `.replace(/\D/g,'').slice(0, 10)`).
 String phoneInputDigits(String input) {
   final digits = input.replaceAll(RegExp(r'\D'), '');
@@ -38,15 +31,12 @@ String credentialIdentifier(LoginRole role, String raw) {
   return role == LoginRole.resident ? normalizeLoginPhone(idRaw) : idRaw;
 }
 
-/// Web `showBiometric`.
-bool showBiometricLogin({
-  required bool deviceSupported,
-  required String societyId,
-  required bool superadminMode,
-  required LoginRole? role,
-  required String flatId,
-}) =>
-    deviceSupported && societyId.isNotEmpty && !superadminMode && role != null && (role != LoginRole.resident || flatId.isNotEmpty);
+/// Web `showBiometric`: the fingerprint already names the person, so no society or flat is needed.
+bool showBiometricLogin({required bool deviceSupported, required bool superadminMode, required LoginRole role}) =>
+    deviceSupported && !superadminMode && role != LoginRole.admin;
+
+/// Residents who log in by OTP choose from their own flats, so only the others name a society.
+bool loginNeedsSociety(LoginRole role, LoginMode mode) => role != LoginRole.resident || mode == LoginMode.credentials;
 
 /// Bilingual text produced by pure helpers (the widget picks the current language).
 typedef BiText = ({String en, String hi});
