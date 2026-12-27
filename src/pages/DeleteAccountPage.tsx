@@ -9,7 +9,7 @@ const DeleteAccountPage = () => {
     <LegalPageLayout title="Delete Account">
       <div className="space-y-6 text-sm leading-relaxed text-muted-foreground">
         <p className="text-foreground">
-          <strong className="font-medium text-foreground">Last updated:</strong> April 14, 2026
+          <strong className="font-medium text-foreground">Last updated:</strong> December 27, 2026
         </p>
         <p>
           This page is for account deletion requests for <span className="text-foreground font-medium">Kutumbika</span>
@@ -19,8 +19,8 @@ const DeleteAccountPage = () => {
         <section className="space-y-2">
           <h2 className="text-base font-semibold text-foreground">How to request account deletion</h2>
           <ol className="list-decimal space-y-1 pl-5">
-            <li>Open the app and sign in using your registered account.</li>
-            <li>Go to your profile/settings screen and choose account deletion request, or contact your society administrator.</li>
+            <li>Open the mobile app and sign in using your registered account.</li>
+            <li>Residents: open Profile and tap “Request account deletion”. Guards and administrators: contact your society administrator.</li>
             <li>
               If you cannot access the app, submit a request from the{" "}
               <Link to="/contact" className="text-primary underline underline-offset-4 hover:text-primary/90">
