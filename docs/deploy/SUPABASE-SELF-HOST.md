@@ -87,6 +87,7 @@ VPS, so go back early or not at all.
 |---|---|
 | State, memory use, public key | `sudo bash $K status` |
 | Backup now | `sudo bash $K backup` |
+| Backup of the cloud project | `sudo bash $K backup-cloud` (one archive in `/root` with the database as SQL and the stored files; the cloud project is only read) |
 | Restore | `sudo bash $K restore /var/backups/kutumbika/<folder>` (saves the current state first) |
 | New Edge Function code, after a deploy | `sudo bash $K update-functions` |
 | Database change (migration) | `cd /opt/kutumbika-supabase && sudo docker compose exec -T db psql -U postgres -v ON_ERROR_STOP=1 -1 < file.sql` |
