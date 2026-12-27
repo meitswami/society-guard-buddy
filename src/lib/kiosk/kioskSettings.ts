@@ -4,7 +4,7 @@ export interface KioskSettings {
   defaultLang: KioskLang;
   /** Ask the flat's resident to approve before saving the entry. */
   requireApproval: boolean;
-  /** Use the `kiosk-assistant` Edge Function (Claude) when local parsing is unsure. */
+  /** Use the `kiosk-assistant` Edge Function (Cloudflare Workers AI) when local parsing is unsure. */
   useCloudAi: boolean;
   /** Save a camera snapshot with the entry. */
   capturePhoto: boolean;
