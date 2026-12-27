@@ -45,7 +45,7 @@ import {
 import { uploadMaintenanceReceipt } from '@/lib/notificationMediaStorage';
 import { downloadMaintenanceReceiptPdf } from '@/lib/maintenanceReceiptPdf';
 import CashBankBreakdown, { ChannelBadge } from '@/components/CashBankBreakdown';
-import { sumByChannel } from '@/lib/cashBankChannel';
+import { sumByChannel, type ChannelTotals } from '@/lib/cashBankChannel';
 import { FinanceRemindersTab } from '@/components/finance/FinanceRemindersTab';
 import { FinanceTotalsTab } from '@/components/finance/FinanceTotalsTab';
 import { FinanceMaintenanceTab } from '@/components/finance/FinanceMaintenanceTab';
