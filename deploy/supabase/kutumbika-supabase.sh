@@ -8,6 +8,9 @@
 #   backup-cloud                   save the cloud project's database and files as one archive to keep
 #   go-live                        stop the cloud project, final copy, switch scheduled jobs on
 #   undo-go-live                   open the cloud project again
+#   update                         after a deploy: back up, run new database changes, update the Edge Functions
+#   lock-tables | unlock-tables    let only logged-in people read the data, or undo that
+#   erase-passwords                erase the readable copies of all passwords (cannot be undone)
 #   backup | restore <folder> | update-functions | status
 #
 # Run it as root:  sudo bash deploy/supabase/kutumbika-supabase.sh <command>
@@ -173,6 +176,9 @@ show_public() {
 copy_functions() {
   local src="$HERE/../../supabase/functions" f
   [ -d "$src" ] || die "the supabase/functions folder is missing. Run this from a full copy of the repository."
+  if is_live && [ -n "$(pending_migrations)" ]; then
+    die "the new Edge Functions need database changes first. Run the update step instead."
+  fi
   for f in "$src"/*/; do
     f="$(basename "$f")"
     rm -rf "${STACK:?}/volumes/functions/${f:?}"
@@ -185,6 +191,76 @@ cmd_update_functions() {
   need_stack; copy_functions
   dc up -d functions; dc restart functions
   say "Edge Functions updated"
+}
+
+# ---------------------------------------------------------------- database changes
+# The data came from the cloud project with every change up to this one. Later ones are recorded when they are run.
+MIGRATED_BY_COPY=20261014120000
+
+pending_migrations() { # the files that were not run on this server yet, oldest first
+  local dir="$HERE/../../supabase/migrations" done_list f v
+  [ -d "$dir" ] || die "the supabase/migrations folder is missing. Run this from a full copy of the repository."
+  done_list=""
+  if [ "$(new_sql -Atc "select to_regclass('supabase_migrations.schema_migrations') is not null")" = t ]; then
+    done_list="$(new_sql -Atc "select version from supabase_migrations.schema_migrations")"
+  fi
+  for f in "$dir"/*.sql; do
+    v="$(basename "$f")"; v="${v%%_*}"
+    if [[ "$v" > "$MIGRATED_BY_COPY" ]] && ! grep -qxF "$v" <<<"$done_list"; then echo "$f"; fi
+  done
+}
+
+run_migration() { # run_migration <file>: the change and its record are one transaction, so an error changes nothing
+  local name version
+  name="$(basename "$1" .sql)"; version="${name%%_*}"
+  say "Database change: $name"
+  {
+    echo "set client_min_messages = warning; set role postgres;"   # postgres owns the app's tables
+    echo "create schema if not exists supabase_migrations;"
+    echo "create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);"
+    cat "$1"; echo
+    echo "insert into supabase_migrations.schema_migrations (version, name) values ('$version', '${name#*_}');"
+    echo "notify pgrst, 'reload schema';"
+  } | new_sql --single-transaction >/dev/null || die "$name could not be run. It changed nothing."
+}
+
+cmd_update() {
+  need_stack
+  is_live || die "this server is not live yet."
+  local pending f
+  pending="$(pending_migrations)"
+  say "Backup first"; cmd_backup
+  if [ -z "$pending" ]; then echo "No new database changes."; fi
+  while read -r f; do [ -z "$f" ] || run_migration "$f"; done <<<"$pending"
+  cmd_update_functions
+  wait_healthy
+  say "Update finished"
+}
+
+need_login_rules() {
+  need_stack
+  [ "$(new_sql -Atc "select to_regprocedure('private.lock_tables()') is not null")" = t ] || die "run the update step first."
+}
+cmd_lock_tables() {
+  need_login_rules
+  echo "From now on only logged-in people can read the data. Everyone has to log in once more, and app versions from before 2.0 show no data."
+  confirm LOCK
+  new_sql -c "set role postgres" -c "select private.lock_tables()" >/dev/null
+  say "Closed. To undo: unlock-tables"
+}
+cmd_unlock_tables() {
+  need_login_rules
+  new_sql -c "set role postgres" -c "select private.unlock_tables()" >/dev/null
+  say "Open again"
+}
+cmd_erase_passwords() {
+  need_login_rules
+  echo "This erases the readable copies of all passwords. Logins keep working in the new versions of the web app and the app only."
+  echo "It cannot be undone. Check first that every kind of login works in the new versions."
+  confirm ERASE
+  say "Backup first"; cmd_backup
+  new_sql -c "set role postgres" -c "select private.retire_plaintext_credentials()" >/dev/null
+  say "Erased. The backups of the last 14 days still contain them"
 }
 
 # ---------------------------------------------------------------- secrets
@@ -507,7 +583,8 @@ cmd_restore() {
   build_load "$w/load.sql" "$w/dump.sql" "$d/ext.sql" "$d/extra.sql" "${schemas[@]}"
   tables="$(new_sql -Atc "select string_agg(format('%I.%I', schemaname, tablename), ', ') from pg_tables where schemaname in ('auth', 'storage') and tablename not in ('schema_migrations', 'migrations')")"
   {
-    for s in "${schemas[@]}"; do echo "drop schema if exists \"$s\" cascade;"; done
+    # Also those that a later database change added, or that change would count as already run.
+    for s in "${schemas[@]}" $(new_sql -Atc "$APP_SCHEMAS_SQL"); do echo "drop schema if exists \"$s\" cascade;"; done
     # Accounts and the file list go back first, because app tables can refer to them.
     echo "truncate $tables cascade;"
     echo "set client_min_messages = warning; set session_replication_role = replica;"
@@ -548,7 +625,11 @@ case "$c" in
   undo-go-live) cmd_undo_go_live ;;
   backup) cmd_backup ;;
   restore) cmd_restore "$@" ;;
+  update) cmd_update ;;
   update-functions) cmd_update_functions ;;
+  lock-tables) cmd_lock_tables ;;
+  unlock-tables) cmd_unlock_tables ;;
+  erase-passwords) cmd_erase_passwords ;;
   status) cmd_status ;;
-  *) sed -n '2,13p' "$0"; exit 1 ;;
+  *) sed -n '2,16p' "$0"; exit 1 ;;
 esac
