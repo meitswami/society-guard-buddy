@@ -87,7 +87,7 @@
 - **Society signup** — Cashfree payment + provisioning (`cashfree-*` edge functions).
 - **Superadmin backup export** — JSON export of all tables via `backup-export` edge function.
 - **Support tickets** — resident feedback form; superadmin ticket viewer.
-- **Dual push stack** — FCM web tokens primary; OneSignal SDK registration + REST fallback when FCM service account not configured.
+- **Dual push stack** — FCM for every automatic alert; OneSignal only for announcements sent from its dashboard.
 
 ### Society documents
 
@@ -143,7 +143,7 @@ Society scoping is applied in application queries (`society_id` filters). See [O
 | Receipts tab (Finance) | **Transactions** | Internal sub-tab id still `receipts` |
 | Daily Reports | **REPORTS (Admin)** | `ReportPage.tsx` with Financial/Visitor/Vehicle/All Modules |
 | Lovable Cloud (docs) | **Supabase** | Actual backend |
-| OneSignal-only push (docs) | **FCM primary + OneSignal fallback** | `send-push-notification` |
+| OneSignal-only push (docs) | **FCM for automatic alerts; OneSignal for dashboard announcements** | `send-push-notification` |
 
 Non-food expenses previously in Events were migrated to Finance ledger rows — re-run migration `20260606122832` on existing deployments if upgrading from mid-V2 builds.
 

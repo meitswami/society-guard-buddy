@@ -8,6 +8,14 @@ when version tags are published.
 
 ## [Unreleased]
 
+### Changed
+
+- **Notifications** — Firebase sends every automatic alert; OneSignal carries only announcements sent from its dashboard, needs just the public `VITE_ONESIGNAL_APP_ID`, and is not loaded without it. Removed the OneSignal fallback in `send-push-notification`: it could reach other societies.
+
+### Fixed
+
+- Browsers no longer show the same Firebase alert twice.
+
 ### Added
 
 - **Native Flutter app (`mobile/`)**:
