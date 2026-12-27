@@ -10,7 +10,7 @@ import 'public_nav.dart';
 import 'society_signup_screen.dart';
 
 /// Port of web `SocietySignupStatusPage` (`/society-signup/status?signupId=…&token=…`):
-/// polls `phonepe-poll-status` every 2.5 s until the society is provisioned / failed / cancelled.
+/// polls `cashfree-poll-status` every 2.5 s until the society is provisioned / failed / cancelled.
 ///
 /// Ids come from the constructor, else the route query (`GoRouterState`), else the signup
 /// saved on this device when the payment was started.
@@ -20,7 +20,7 @@ class SocietySignupStatusScreen extends StatefulWidget {
   final String? signupId;
   final String? token;
 
-  /// PhonePe checkout URL, to reopen the payment page while it is still pending.
+  /// payment page URL, to reopen the payment page while it is still pending.
   final String? paymentUrl;
 
   @override
@@ -109,7 +109,7 @@ class _SocietySignupStatusScreenState extends State<SocietySignupStatusScreen> {
   Future<void> _poll() async {
     if (_disposed) return;
     try {
-      final res = await PhonePeClient.pollStatus(signupId: _signupId, token: _token);
+      final res = await SignupPaymentClient.pollStatus(signupId: _signupId, token: _token);
       if (_disposed) return;
       setState(() {
         _status = res.status;
@@ -128,7 +128,7 @@ class _SocietySignupStatusScreenState extends State<SocietySignupStatusScreen> {
       _timer = Timer(kSignupPollInterval, () => unawaited(_poll()));
     } catch (e) {
       if (_disposed || !mounted) return;
-      debugPrint('phonepe-poll-status failed: $e');
+      debugPrint('cashfree-poll-status failed: $e');
       AppFeedback.toast(context, context.t('signup.errorGeneric'), tone: BadgeTone.alert);
       setState(() {
         _loading = false;
@@ -184,12 +184,12 @@ class _SocietySignupStatusScreenState extends State<SocietySignupStatusScreen> {
                         ],
                       ),
                     ],
-                    if (!done && !failed && !_loading && !_pollError && _paymentUrl.isNotEmpty) ...[
+                    if (_status.toLowerCase() == 'pending' && !_loading && !_pollError && _paymentUrl.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       AppButton.secondary(
                         icon: Icons.open_in_new,
                         label: context.tr('Open payment page again', 'भुगतान पृष्ठ फिर से खोलें'),
-                        onPressed: () => openPhonePeCheckout(_paymentUrl),
+                        onPressed: () => openSignupCheckout(_paymentUrl),
                       ),
                     ],
                     if (_pollError) ...[

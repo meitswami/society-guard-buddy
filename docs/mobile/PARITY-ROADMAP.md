@@ -8,7 +8,7 @@ storage buckets and Edge Functions. The web app is unchanged and stays the refer
 | Area | Web source | Flutter |
 |---|---|---|
 | Unified login: society picker (retry/backoff), password, Firebase OTP, first-time resident onboarding, guard geofence, password reset, fingerprint quick login | `UnifiedLoginPage`, `OTPLoginFlow`, `SocietyLoginGate` | `features/auth/` |
-| Public pages: privacy, terms, contact, delete account, about, society signup + PhonePe status | `src/pages/*` | `features/public/` (routes `/privacy`, `/terms`, …) |
+| Public pages: privacy, terms, contact, delete account, about, society signup + payment status | `src/pages/*` | `features/public/` (routes `/privacy`, `/terms`, …) |
 | Guard shell: home, duty, visitor entry + resident approval, delivery, quick entry, vehicles, blacklist, directory, alerts, settings, tour | `GuardDashboard`, `pages/guard/*` | `features/guard/`, `features/gate/` |
 | AI receptionist kiosk (face framing → Hindi/Hinglish/English voice check-in) | `KioskPage`, `lib/kiosk/*` | `features/kiosk/` (ML Kit face detection, native speech/TTS) |
 | Resident shell: approvals, passes, family, vehicles, payments + receipts/statements, profile/360°, feedback, directory, alerts, meetings, documents, committee, polls/elections | `ResidentDashboard` | `features/resident/`, `features/governance/` |

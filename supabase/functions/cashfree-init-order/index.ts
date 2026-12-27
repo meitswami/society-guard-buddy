@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { cashfreeConfig, createCashfreeOrder, indianMobile } from '../_shared/cashfree.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -22,47 +23,6 @@ type SignupInput = {
   referral_code?: string
   admin_id?: string
   admin_password?: string
-}
-
-let cachedToken: { token: string; expires_at: number } | null = null
-
-async function sha256Hex(input: string): Promise<string> {
-  const data = new TextEncoder().encode(input)
-  const hash = await crypto.subtle.digest('SHA-256', data)
-  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('')
-}
-
-async function getPhonePeAccessToken(): Promise<string> {
-  const now = Math.floor(Date.now() / 1000)
-  if (cachedToken && cachedToken.expires_at - 30 > now) return cachedToken.token
-
-  const clientId = Deno.env.get('PHONEPE_CLIENT_ID')?.trim()
-  const clientSecret = Deno.env.get('PHONEPE_CLIENT_SECRET')?.trim()
-  const clientVersion = Deno.env.get('PHONEPE_CLIENT_VERSION')?.trim() || '1'
-  const env = (Deno.env.get('PHONEPE_ENV') || 'SANDBOX').toUpperCase()
-  if (!clientId || !clientSecret) throw new Error('PhonePe OAuth not configured')
-
-  const url =
-    env === 'PROD'
-      ? 'https://api.phonepe.com/apis/identity-manager/v1/oauth/token'
-      : 'https://api-preprod.phonepe.com/apis/pg-sandbox/v1/oauth/token'
-
-  const form = new URLSearchParams()
-  form.set('client_id', clientId)
-  form.set('client_secret', clientSecret)
-  form.set('client_version', clientVersion)
-  form.set('grant_type', 'client_credentials')
-
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: form.toString(),
-  })
-  const json = await res.json()
-  if (!res.ok) throw new Error(json?.message || 'PhonePe token failed')
-
-  cachedToken = { token: json.access_token, expires_at: Number(json.expires_at || 0) }
-  return cachedToken.token
 }
 
 function randToken(): string {
@@ -101,6 +61,18 @@ Deno.serve(async (req) => {
       })
     }
 
+    const phone = indianMobile(body.contact_phone)
+    if (!phone) {
+      return new Response(JSON.stringify({ error: 'Enter a 10-digit Indian mobile number', code: 'phone_invalid' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const cashfree = cashfreeConfig((name) => Deno.env.get(name))
+    const frontendBase = Deno.env.get('PUBLIC_SITE_URL')?.trim().replace(/\/$/, '')
+    if (!frontendBase) throw new Error('PUBLIC_SITE_URL not configured')
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     const supabase = createClient(supabaseUrl, supabaseKey)
@@ -121,6 +93,20 @@ Deno.serve(async (req) => {
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
       )
+    }
+
+    // Admin IDs are unique across all societies. Find a clash now, not after the payment.
+    const { data: sameAdmin, error: aErr } = await supabase
+      .from('admins')
+      .select('id')
+      .eq('admin_id', body.admin_id.trim())
+      .maybeSingle()
+    if (aErr) throw aErr
+    if (sameAdmin) {
+      return new Response(JSON.stringify({ error: 'This admin ID is already taken', code: 'admin_id_taken' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
 
     const blocks = (body.blocks_csv ?? '')
@@ -173,61 +159,42 @@ Deno.serve(async (req) => {
       .single()
     if (sErr) throw sErr
 
-    const merchantOrderId = `SGS-${signup.id}`.slice(0, 63)
-    const amountPaisa = base_price_inr * 100
+    const orderId = `SGS-${signup.id}` // Cashfree allows 45 characters
+    const query = `signupId=${signup.id}&token=${client_token}`
+    // Cashfree's checkout must be opened by its script on the approved website, so web and mobile both go to this page.
+    const redirectUrl = `${frontendBase}/society-signup/pay?${query}`
 
-    const frontendBase = Deno.env.get('PUBLIC_SITE_URL')?.trim()
-    if (!frontendBase) throw new Error('PUBLIC_SITE_URL not configured')
+    // SUPABASE_URL is an address inside Docker on the own server; Cashfree needs the public one.
+    const apiBase = [Deno.env.get('SUPABASE_PUBLIC_URL'), supabaseUrl].find((u) => u?.startsWith('https://'))
+    const name = body.contact_person?.trim() ?? ''
+    const email = body.contact_email?.trim() ?? ''
 
-    const env = (Deno.env.get('PHONEPE_ENV') || 'SANDBOX').toUpperCase()
-    const payUrl =
-      env === 'PROD'
-        ? 'https://api.phonepe.com/apis/pg/checkout/v2/pay'
-        : 'https://api-preprod.phonepe.com/apis/pg-sandbox/checkout/v2/pay'
-
-    const token = await getPhonePeAccessToken()
-    const redirectUrl = `${frontendBase.replace(/\/$/, '')}/society-signup/status?signupId=${signup.id}&token=${client_token}`
-
-    const payload = {
-      merchantOrderId,
-      amount: amountPaisa,
-      expireAfter: 3600,
-      paymentFlow: {
-        type: 'PG_CHECKOUT',
-        message: 'Kutumbika society onboarding',
-        merchantUrls: { redirectUrl },
+    await createCashfreeOrder(cashfree, {
+      order_id: orderId,
+      order_amount: base_price_inr,
+      order_currency: 'INR',
+      order_note: 'Kutumbika society onboarding',
+      order_expiry_time: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      customer_details: {
+        customer_id: String(signup.id).replaceAll('-', ''),
+        customer_phone: phone,
+        ...(name.length >= 3 && name.length <= 100 ? { customer_name: name } : {}),
+        ...(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? { customer_email: email } : {}),
       },
-      disablePaymentRetry: false,
-      metaInfo: {
-        udf1: String(signup.id),
+      order_meta: {
+        return_url: `${frontendBase}/society-signup/status?${query}`,
+        ...(apiBase ? { notify_url: `${apiBase.replace(/\/$/, '')}/functions/v1/cashfree-webhook` } : {}),
       },
-      prefillUserLoginDetails: {
-        phoneNumber: body.contact_phone.trim(),
-      },
-    }
-
-    const res = await fetch(payUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `O-Bearer ${token}`,
-      },
-      body: JSON.stringify(payload),
     })
-    const json = await res.json()
-    if (!res.ok) {
-      throw new Error(json?.message || 'PhonePe initiate failed')
-    }
 
-    const redirect = String(json.redirectUrl || '')
     const { error: oErr } = await supabase.from('society_orders').insert({
       signup_id: signup.id,
-      provider: 'phonepe',
+      provider: 'cashfree',
       amount_inr: base_price_inr,
       currency: 'INR',
       status: 'created',
-      merchant_transaction_id: merchantOrderId,
-      redirect_url: redirect || null,
+      merchant_transaction_id: orderId,
+      redirect_url: redirectUrl,
     })
     if (oErr) throw oErr
 
@@ -236,12 +203,12 @@ Deno.serve(async (req) => {
         signupId: signup.id,
         token: client_token,
         amountInr: base_price_inr,
-        redirectUrl: redirect,
+        redirectUrl,
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
   } catch (e) {
-    console.error('phonepe-init-order', e)
+    console.error('cashfree-init-order', e)
     return new Response(JSON.stringify({ error: 'Init failed' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { phonepePollStatus } from '@/lib/phonepeClient';
+import { pollSignupStatus } from '@/lib/societySignupClient';
 
 export default function SocietySignupStatusPage() {
   const { t } = useLanguage();
@@ -13,10 +13,11 @@ export default function SocietySignupStatusPage() {
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<string>('');
   const [societyName, setSocietyName] = useState<string>('');
+  const [canPay, setCanPay] = useState(false);
 
   const title = useMemo(() => {
     const s = status.toLowerCase();
-    if (s === 'pending' || s === 'paid') return t('signup.successPending');
+    if (s === 'pending') return t('signup.successPending');
     if (s === 'provisioned') return t('signup.successDone');
     if (s === 'failed' || s === 'cancelled') return s.toUpperCase();
     return t('signup.successProvisioning');
@@ -31,10 +32,11 @@ export default function SocietySignupStatusPage() {
     let cancelled = false;
     const poll = async () => {
       try {
-        const res = await phonepePollStatus({ signupId, token });
+        const res = await pollSignupStatus({ signupId, token });
         if (cancelled) return;
         setStatus(res.status);
         setSocietyName(res.societyName);
+        setCanPay(!!res.checkout);
         setLoading(false);
         if (res.status !== 'provisioned' && res.status !== 'failed' && res.status !== 'cancelled') {
           setTimeout(poll, 2500);
@@ -59,6 +61,15 @@ export default function SocietySignupStatusPage() {
           <h1 className="page-title text-xl">{title}</h1>
           {societyName && <p className="text-sm text-muted-foreground mt-1">{societyName}</p>}
           {loading && <p className="text-sm text-muted-foreground mt-4">{t('signup.processing')}</p>}
+
+          {canPay && (
+            <Link
+              to={`/society-signup/pay?${new URLSearchParams({ signupId, token })}`}
+              className="btn-primary mt-4 block w-full text-center py-3"
+            >
+              {t('signup.payNow')}
+            </Link>
+          )}
 
           {status.toLowerCase() === 'provisioned' && (
             <div className="mt-4 space-y-2">

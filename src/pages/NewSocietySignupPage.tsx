@@ -18,7 +18,7 @@ import {
 import { useLanguage } from '@/i18n/LanguageContext';
 import LanguageToggle from '@/components/LanguageToggle';
 import ThemeToggle from '@/components/ThemeToggle';
-import { phonepeInitOrder, type SocietySignupDraft } from '@/lib/phonepeClient';
+import { initSignupOrder, SignupError, type SocietySignupDraft } from '@/lib/societySignupClient';
 import { cn } from '@/lib/utils';
 
 const PRICE_INR = 8500;
@@ -114,23 +114,32 @@ export default function NewSocietySignupPage() {
     if (!canSubmit) return;
     setLoading(true);
     try {
-      const res = await phonepeInitOrder({
+      const res = await initSignupOrder({
         ...f,
         society_name: f.society_name.trim(),
         contact_phone: f.contact_phone.trim(),
         admin_id: f.admin_id.trim(),
         admin_password: f.admin_password.trim(),
       });
-      if ((res as any).alreadyExists) {
+      if (res.alreadyExists) {
         toast.message('Society already exists. No payment needed.');
         window.location.href = '/';
         return;
       }
       if (!res.redirectUrl) throw new Error('Missing redirect url');
       window.location.href = res.redirectUrl;
-    } catch (e: any) {
+    } catch (e) {
       console.error(e);
-      toast.error(t('signup.errorGeneric'));
+      const code = e instanceof SignupError ? e.code : '';
+      toast.error(
+        t(
+          code === 'phone_invalid'
+            ? 'signup.phoneInvalid'
+            : code === 'admin_id_taken'
+              ? 'signup.adminIdTaken'
+              : 'signup.errorGeneric',
+        ),
+      );
     } finally {
       setLoading(false);
     }

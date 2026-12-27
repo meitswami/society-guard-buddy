@@ -387,9 +387,9 @@ const Map<String, Map<String, String>> kSuperadminStrings = {
   'sa.pay.orders': {'en': 'Orders', 'hi': 'ऑर्डर'},
   'sa.pay.ordersInfo': {
     'en':
-        'PhonePe orders created by the public "Create your society" signup (latest 200).',
+        'Payment orders created by the public "Create your society" signup (latest 200).',
     'hi':
-        'सार्वजनिक "अपनी सोसाइटी बनाएं" पंजीकरण से बने फ़ोनपे ऑर्डर (नवीनतम 200)।',
+        'सार्वजनिक "अपनी सोसाइटी बनाएं" पंजीकरण से बने भुगतान ऑर्डर (नवीनतम 200)।',
   },
   'sa.pay.collected': {'en': 'Collected', 'hi': 'प्राप्त'},
   'sa.pay.collectedInfo': {

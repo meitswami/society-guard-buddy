@@ -24,7 +24,7 @@ Access by role. Admin module access is further restricted by `society_roles.perm
 | Society settings / branding | — | Profile | Yes (if `settings`) | All societies |
 | RBAC role edit | — | — | DB / superadmin only | Yes |
 | Backup export | — | — | — | Yes |
-| Society signup provisioning | — | — | — | Yes (via PhonePe callback) |
+| Society signup provisioning | — | — | — | Yes (after the Cashfree payment) |
 
 ---
 

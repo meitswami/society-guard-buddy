@@ -40,7 +40,7 @@ Architecture, data flows, and role matrix → **[docs/architecture/](./docs/arch
 | `src/` | React web app (pages, components, hooks, lib) |
 | `mobile/` | Flutter Android & iOS app |
 | `supabase/migrations/` | Postgres schema (apply in timestamp order) |
-| `supabase/functions/` | Edge Functions (OTP, push, PhonePe, emergency, backup) |
+| `supabase/functions/` | Edge Functions (OTP, push, Cashfree, emergency, backup) |
 | `docs/` | Release notes, architecture, mobile guides |
 | `android/`, `ios/` | Capacitor native shells (web-in-WebView) |
 
@@ -66,7 +66,7 @@ npm run lint
 npm run build
 ```
 
-Copy [`.env.example`](.env.example) to `.env`. Key areas: `VITE_SUPABASE_*`, optional `VITE_FIREBASE_*` (OTP + FCM), reCAPTCHA, and Edge Function secrets (FCM, OneSignal, PhonePe, WhatsApp, Resend). Details in `.env.example`.
+Copy [`.env.example`](.env.example) to `.env`. Key areas: `VITE_SUPABASE_*`, optional `VITE_FIREBASE_*` (OTP + FCM), reCAPTCHA, and Edge Function secrets (FCM, OneSignal, Cashfree, WhatsApp, Resend). Details in `.env.example`.
 
 **Database:** apply all SQL under `supabase/migrations/` through **`20260707150000`** (full index in **[docs/VERSION-2-RELEASE.md](./docs/VERSION-2-RELEASE.md)**). With Supabase CLI linked to your project: `supabase db push`. Ensure Storage buckets **`notification-media`**, **`guard-documents`**, and **`society-documents`** exist.
 
@@ -113,7 +113,7 @@ Remove dev `server.url` from `capacitor.config.ts` before production builds.
 | `/terms` | Terms of service |
 | `/contact` | Support |
 | `/delete-account` | Account deletion |
-| `/society-signup` | New society registration (PhonePe) |
+| `/society-signup` | New society registration (Cashfree) |
 | `/society-signup/status` | Signup payment status |
 
 ---

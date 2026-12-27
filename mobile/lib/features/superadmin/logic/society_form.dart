@@ -225,7 +225,7 @@ SocietyLayoutInput layoutFromForm(SocietyFormData sf) => SocietyLayoutInput(
 String societyAddressLine({String? address, String? city, String? state}) =>
     [address, city, state].where((x) => x != null && x.isNotEmpty).join(', ');
 
-/// Port of `makeReferralCode(name, societyId)` from `supabase/functions/phonepe-callback`.
+/// Port of `makeReferralCode(name, societyId)` from `supabase/functions/_shared/societySignup.ts`.
 String makeReferralCode(String name, String societyId) {
   final words = name
       .trim()
