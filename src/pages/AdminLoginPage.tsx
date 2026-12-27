@@ -1,3 +1,4 @@
+import { LoginFooter } from '@/components/LoginFooter';
 import { useState, useEffect } from 'react';
 import { Shield, Eye, EyeOff, Fingerprint } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';

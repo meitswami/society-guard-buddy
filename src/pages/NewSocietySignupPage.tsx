@@ -354,6 +354,10 @@ export default function NewSocietySignupPage() {
           </button>
           <p className="text-center text-[11px] text-muted-foreground">
             {`Price: ₹${PRICE_INR.toLocaleString('en-IN')}`}
+            {' · '}
+            <Link to="/refunds" className="underline underline-offset-2 hover:text-foreground">
+              Refund and cancellation policy
+            </Link>
           </p>
         </div>
       </div>
