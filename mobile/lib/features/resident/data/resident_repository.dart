@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../services/auth_service.dart';
 import '../../../core/supabase/db.dart';
 import 'committee_roster.dart';
 import 'member_rules.dart';
@@ -193,14 +194,13 @@ class ResidentRepository {
       final ins = await db.from('members').insert(plan.payload).select('id').single();
       memberId = ins['id'].toString();
       if (!plan.restricted && form.phone.isNotEmpty) {
-        final existing = await db.from('resident_users').select('id').eq('phone', form.phone).limit(1).maybeSingle();
+        final existing = await db.from('resident_users').select('id').eq('phone', form.phone).eq('flat_id', flatId).limit(1).maybeSingle();
         if (existing == null) {
-          final mate = await db.from('resident_users').select('password').eq('flat_id', flatId).limit(1).maybeSingle();
-          final pw = (mate?['password'] ?? '').toString();
+          // A blank password makes the database reuse the flat's shared one.
           await db.from('resident_users').insert({
             'phone': form.phone,
             'name': name,
-            'password': pw.isEmpty ? 'Welcome123!' : pw,
+            'password': '',
             'flat_id': flatId,
             'flat_number': flatNumber,
           });
@@ -411,11 +411,9 @@ class ResidentRepository {
     }
   }
 
-  Future<bool> verifyPassword({required String residentId, required String password}) async {
-    final row =
-        await db.from('resident_users').select('id').eq('id', residentId).eq('password', password).maybeSingle();
-    return row != null;
-  }
+  /// Changes the shared flat password for every flatmate; false when the current one is wrong.
+  Future<bool> changeFlatPassword({required String residentId, required String current, required String next}) =>
+      AuthService.changePassword(db, 'resident', residentId, current, next);
 
   /// Shared flat password for every flatmate (also clears `must_change_password`).
   Future<void> setFlatPassword({required String flatId, required String password}) async {

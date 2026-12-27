@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Remembers last login society / role / flat / mobile for autofill (fields stay editable).
+/// Remembers last login society / role / flat number / mobile for autofill (fields stay editable).
 /// Port of web `src/lib/loginRemember.ts` — same storage key and JSON shape (`v: 1`).
 class LoginRemember {
   LoginRemember._();
@@ -34,8 +34,9 @@ class LoginRemember {
       String? s(Object? v) => v is String ? v : null;
       return LoginRememberData(
         societyId: s(map['societyId']),
+        societyName: s(map['societyName']),
         role: s(map['role']),
-        flatId: s(map['flatId']),
+        flatNumber: s(map['flatNumber']),
         phone: s(map['phone']),
       );
     } catch (_) {
@@ -57,12 +58,15 @@ class LoginRemember {
     if (patch.containsKey('societyId')) {
       next = next.copyWith(societyId: () => blankToNull(patch['societyId']));
     }
+    if (patch.containsKey('societyName')) {
+      next = next.copyWith(societyName: () => blankToNull(patch['societyName']));
+    }
     if (patch.containsKey('role')) {
       final r = patch['role'];
       next = next.copyWith(role: () => (r == null || r.isEmpty) ? null : r);
     }
-    if (patch.containsKey('flatId')) {
-      next = next.copyWith(flatId: () => blankToNull(patch['flatId']));
+    if (patch.containsKey('flatNumber')) {
+      next = next.copyWith(flatNumber: () => blankToNull(patch['flatNumber']));
     }
     if (patch.containsKey('phone')) {
       next = next.copyWith(phone: () => normalizePhone(patch['phone']));
@@ -79,7 +83,7 @@ class LoginRemember {
     }
   }
 
-  /// Merge-patch remembered login fields (see [merge]). Keys: `societyId`, `role`, `flatId`, `phone`.
+  /// Merge-patch remembered login fields (see [merge]). Keys: `societyId`, `societyName`, `role`, `flatNumber`, `phone`.
   static Future<void> patch(Map<String, String?> patch) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -88,24 +92,6 @@ class LoginRemember {
     } catch (_) {
       // Storage unavailable — autofill is best effort, like web quota / private mode.
     }
-  }
-
-  /// Older API kept for existing callers: non-null arguments overwrite, `clear*` flags remove.
-  static Future<void> write({
-    String? societyId,
-    String? role,
-    String? flatId,
-    String? phone,
-    bool clearRole = false,
-    bool clearFlat = false,
-    bool clearPhone = false,
-  }) {
-    return LoginRemember.patch({
-      if (societyId != null) 'societyId': societyId,
-      if (clearRole) 'role': null else if (role != null) 'role': role,
-      if (clearFlat) 'flatId': null else if (flatId != null) 'flatId': flatId,
-      if (clearPhone) 'phone': null else if (phone != null) 'phone': phone,
-    });
   }
 
   /// Flag the resident area to open the Family tab once (web `sgb_open_family_tab`).
@@ -132,14 +118,16 @@ class LoginRemember {
 class LoginRememberData {
   const LoginRememberData({
     this.societyId,
+    this.societyName,
     this.role,
-    this.flatId,
+    this.flatNumber,
     this.phone,
   });
 
   final String? societyId;
+  final String? societyName;
   final String? role;
-  final String? flatId;
+  final String? flatNumber;
   final String? phone;
 
   /// Role only when it is one of `guard` / `admin` / `resident` (web restore check).
@@ -147,32 +135,40 @@ class LoginRememberData {
 
   LoginRememberData copyWith({
     String? Function()? societyId,
+    String? Function()? societyName,
     String? Function()? role,
-    String? Function()? flatId,
+    String? Function()? flatNumber,
     String? Function()? phone,
   }) =>
       LoginRememberData(
         societyId: societyId == null ? this.societyId : societyId(),
+        societyName: societyName == null ? this.societyName : societyName(),
         role: role == null ? this.role : role(),
-        flatId: flatId == null ? this.flatId : flatId(),
+        flatNumber: flatNumber == null ? this.flatNumber : flatNumber(),
         phone: phone == null ? this.phone : phone(),
       );
 
   Map<String, Object?> toJson() => {
         'v': 1,
         if (societyId != null) 'societyId': societyId,
+        if (societyName != null) 'societyName': societyName,
         if (role != null) 'role': role,
-        if (flatId != null) 'flatId': flatId,
+        if (flatNumber != null) 'flatNumber': flatNumber,
         if (phone != null) 'phone': phone,
       };
 
   @override
   bool operator ==(Object other) =>
-      other is LoginRememberData && other.societyId == societyId && other.role == role && other.flatId == flatId && other.phone == phone;
+      other is LoginRememberData &&
+      other.societyId == societyId &&
+      other.societyName == societyName &&
+      other.role == role &&
+      other.flatNumber == flatNumber &&
+      other.phone == phone;
 
   @override
-  int get hashCode => Object.hash(societyId, role, flatId, phone);
+  int get hashCode => Object.hash(societyId, societyName, role, flatNumber, phone);
 
   @override
-  String toString() => 'LoginRememberData(societyId: $societyId, role: $role, flatId: $flatId, phone: $phone)';
+  String toString() => 'LoginRememberData(societyId: $societyId, societyName: $societyName, role: $role, flatNumber: $flatNumber, phone: $phone)';
 }

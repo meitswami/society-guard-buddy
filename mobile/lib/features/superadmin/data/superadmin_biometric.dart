@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 
 import '../../../core/supabase/db.dart';
+import '../../../services/auth_service.dart';
 import 'superadmin_models.dart';
 
 /// Superadmin fingerprint / face login — native counterpart of web `useBiometric` +
@@ -53,7 +54,7 @@ class SuperadminBiometric {
     }
   }
 
-  /// Locally stored `{credentialId, userId}` pairs (one per superadmin on this device).
+  /// Locally stored `{credentialId, userId, key}` entries (one per superadmin on this device).
   Future<List<Map<String, String>>> _local() async {
     try {
       final raw = await _storage.read(key: _storageKey);
@@ -62,10 +63,14 @@ class SuperadminBiometric {
       if (list is! List) return [];
       return [
         for (final e in list)
-          if (e is Map && e['credentialId'] is String && e['userId'] is String)
+          if (e is Map &&
+              e['credentialId'] is String &&
+              e['userId'] is String &&
+              e['key'] is String)
             {
               'credentialId': e['credentialId'] as String,
-              'userId': e['userId'] as String
+              'userId': e['userId'] as String,
+              'key': e['key'] as String,
             },
       ];
     } catch (_) {
@@ -104,33 +109,19 @@ class SuperadminBiometric {
     try {
       final credentialId =
           await _localCredentialFor(userId) ?? _newCredentialId();
-      final existing = rowsOf(await db
-          .from('biometric_credentials')
-          .select('id, credential_id, created_at')
-          .eq('user_type', userType)
-          .eq('user_id', userId)
-          .order('created_at', ascending: true));
-      final duplicate = existing.any((c) => c['credential_id'] == credentialId);
-      if (!duplicate) {
-        if (existing.length >= maxCredentialsPerUser) {
-          final toDelete = existing.length - maxCredentialsPerUser + 1;
-          final ids = existing.take(toDelete).map((c) => '${c['id']}').toList();
-          if (ids.isNotEmpty) {
-            await db.from('biometric_credentials').delete().inFilter('id', ids);
-          }
-        }
-        await db.from('biometric_credentials').insert({
-          'user_type': userType,
-          'user_id': userId,
-          'credential_id': credentialId,
-          'public_key':
-              'native-local-auth:${kIsWeb ? 'web' : Platform.operatingSystem}',
-        });
-      }
+      final key = await AuthService.registerDevice(
+        db,
+        role: userType,
+        userDbId: userId,
+        credentialId: credentialId,
+        publicKey:
+            'native-local-auth:${kIsWeb ? 'web' : Platform.operatingSystem}',
+        maxPerUser: maxCredentialsPerUser,
+      );
       final local = (await _local())
           .where((e) => e['userId'] != userId)
           .toList()
-        ..add({'credentialId': credentialId, 'userId': userId});
+        ..add({'credentialId': credentialId, 'userId': userId, 'key': key});
       await _saveLocal(local);
       return true;
     } catch (e) {
@@ -139,37 +130,19 @@ class SuperadminBiometric {
     }
   }
 
-  /// Web `authenticate('superadmin')` — returns the matching `super_admins.id`, or null.
-  Future<String?> authenticate() async {
+  /// Web `authenticate('superadmin')`: after the fingerprint check, the person and the key this
+  /// device logs in with; null when it has none.
+  Future<({String userId, String key})?> authenticate() async {
     if (!dbReady) return null;
-    final local = await _local();
-    if (local.isEmpty) return null;
-    final ok = await _verifyUser('Sign in to the Super Admin panel');
-    if (!ok) return null;
-    try {
-      final ids = local.map((e) => e['credentialId']!).toList();
-      final rows = rowsOf(await db
-          .from('biometric_credentials')
-          .select('credential_id, user_id')
-          .eq('user_type', userType)
-          .inFilter('credential_id', ids));
-      final valid = {
-        for (final r in rows) '${r['credential_id']}': '${r['user_id']}'
-      };
-      // Credentials removed on the server (web or another phone) no longer unlock this device.
-      final kept =
-          local.where((e) => valid.containsKey(e['credentialId'])).toList();
-      if (kept.length != local.length) await _saveLocal(kept);
-      for (final e in kept) {
-        final userId = valid[e['credentialId']];
-        if (userId != null && userId.isNotEmpty) return userId;
-      }
-      return null;
-    } catch (e) {
-      debugPrint('Biometric auth failed: $e');
-      return null;
-    }
+    final local = (await _local()).firstOrNull;
+    if (local == null) return null;
+    if (!await _verifyUser('Sign in to the Super Admin panel')) return null;
+    return (userId: local['userId']!, key: local['key']!);
   }
+
+  /// Forgets this device's key once the server no longer accepts it.
+  Future<void> forget(String userId) async => _saveLocal(
+      (await _local()).where((e) => e['userId'] != userId).toList());
 
   /// Web `listCredentials(userType, userId)` (newest first) + which one is this phone.
   Future<List<BiometricDevice>> listCredentials(String userId) async {
@@ -197,8 +170,7 @@ class SuperadminBiometric {
     try {
       await db.from('biometric_credentials').delete().eq('id', device.id);
       if (device.thisDevice) {
-        await _saveLocal(
-            (await _local()).where((e) => e['userId'] != userId).toList());
+        await forget(userId);
       }
       return true;
     } catch (_) {

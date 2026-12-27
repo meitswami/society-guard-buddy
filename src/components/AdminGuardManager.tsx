@@ -2,13 +2,13 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { useStore } from '@/store/useStore';
-import { Shield, Plus, Trash2, Eye, EyeOff, KeyRound, Upload, FileImage, AlertTriangle, Phone, Pencil, Camera, ImagePlus, X } from 'lucide-react';
+import { Shield, Plus, Trash2, KeyRound, Upload, FileImage, AlertTriangle, Phone, Pencil, Camera, ImagePlus, X } from 'lucide-react';
 import { confirmAction, showSuccess } from '@/lib/swal';
 import { toast } from 'sonner';
 import { auditPasswordReset } from '@/lib/auditLogger';
 
 interface GuardRow {
-  id: string; guard_id: string; name: string; password: string;
+  id: string; guard_id: string; name: string;
   auth_mode: string; police_verification: string; police_verification_date: string | null;
   kyc_alert_days: number; phone: string | null; photo_url: string | null;
 }
@@ -108,7 +108,6 @@ const AdminGuardManager = () => {
   const [authMode, setAuthMode] = useState('password');
   const [policeVerification, setPoliceVerification] = useState('pending');
   const [kycAlertDays, setKycAlertDays] = useState(7);
-  const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({});
   const [resetId, setResetId] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [expandedGuard, setExpandedGuard] = useState<string | null>(null);
@@ -423,14 +422,7 @@ const AdminGuardManager = () => {
                   <p className="text-xs text-muted-foreground font-mono font-semibold">{g.guard_id}</p>
                   {g.phone && <p className="text-xs text-muted-foreground">📞 {g.phone}</p>}
                   {g.auth_mode === 'password' && (
-                    <div className="flex items-center gap-1 mt-1">
-                      <p className="text-xs text-muted-foreground">
-                        {showPasswords[g.id] ? g.password : '••••••'}
-                      </p>
-                      <button onClick={() => setShowPasswords(p => ({ ...p, [g.id]: !p[g.id] }))} className="text-muted-foreground">
-                        {showPasswords[g.id] ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                      </button>
-                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">••••••</p>
                   )}
                 </div>
               </div>

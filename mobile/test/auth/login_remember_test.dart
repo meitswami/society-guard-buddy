@@ -17,15 +17,15 @@ void main() {
   });
 
   group('LoginRemember.merge (web writeLoginRemember)', () {
-    const prev = LoginRememberData(societyId: 's1', role: 'resident', flatId: 'f1', phone: '9876543210');
+    const prev = LoginRememberData(societyId: 's1', role: 'resident', flatNumber: 'A-1', phone: '9876543210');
 
     test('keys not in the patch keep previous values', () {
       expect(LoginRemember.merge(prev, {'phone': '9999988888'}),
-          const LoginRememberData(societyId: 's1', role: 'resident', flatId: 'f1', phone: '9999988888'));
+          const LoginRememberData(societyId: 's1', role: 'resident', flatNumber: 'A-1', phone: '9999988888'));
     });
 
     test('society change clears role and flat (blank / null clears)', () {
-      expect(LoginRemember.merge(prev, {'societyId': 's2', 'role': null, 'flatId': ''}),
+      expect(LoginRemember.merge(prev, {'societyId': 's2', 'role': null, 'flatNumber': ''}),
           const LoginRememberData(societyId: 's2', phone: '9876543210'));
     });
 
@@ -46,7 +46,7 @@ void main() {
 
   group('encode / decode', () {
     test('round trip with v: 1', () {
-      const d = LoginRememberData(societyId: 's', role: 'admin');
+      const d = LoginRememberData(societyId: 's', societyName: 'Green Park', role: 'admin');
       final raw = LoginRemember.encode(d);
       expect(raw, contains('"v":1'));
       expect(LoginRemember.decode(raw), d);
@@ -62,15 +62,9 @@ void main() {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
     test('patch merges into the stored value', () async {
-      await LoginRemember.patch({'societyId': 's1', 'role': 'resident', 'flatId': 'f1'});
+      await LoginRemember.patch({'societyId': 's1', 'role': 'resident', 'flatNumber': 'A-1'});
       await LoginRemember.patch({'phone': '9876543210'});
-      expect(await LoginRemember.read(), const LoginRememberData(societyId: 's1', role: 'resident', flatId: 'f1', phone: '9876543210'));
-    });
-
-    test('legacy write API still works', () async {
-      await LoginRemember.write(societyId: 's1', role: 'guard', phone: '9876543210');
-      await LoginRemember.write(societyId: 's2', clearRole: true, clearFlat: true);
-      expect(await LoginRemember.read(), const LoginRememberData(societyId: 's2', phone: '9876543210'));
+      expect(await LoginRemember.read(), const LoginRememberData(societyId: 's1', role: 'resident', flatNumber: 'A-1', phone: '9876543210'));
     });
 
     test('family tab flag is consumed once', () async {

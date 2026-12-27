@@ -30,7 +30,7 @@ class TimeoutHttpClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) {
     final path = request.url.path;
-    final limited = path.startsWith('/rest/') || path.startsWith('/functions/');
+    final limited = path.startsWith('/rest/') || path.startsWith('/auth/') || path.startsWith('/functions/');
     final res = _inner.send(request);
     return limited ? res.timeout(timeout) : res;
   }

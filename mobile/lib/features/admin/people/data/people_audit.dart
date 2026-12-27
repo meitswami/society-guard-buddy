@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 
+import '../../../../services/auth_service.dart';
 import '../../../../core/supabase/db.dart';
 
 /// `audit_logs` writer for the people module — port of web `logAuditEvent`
@@ -84,13 +85,7 @@ Future<bool> verifyAdminPassword(String adminId, String password) async {
   final trimmed = password.trim();
   if (trimmed.isEmpty || !dbReady) return false;
   try {
-    final row = await db
-        .from('admins')
-        .select('id')
-        .eq('id', adminId)
-        .eq('password', trimmed)
-        .maybeSingle();
-    return row != null;
+    return await AuthService.verifyPassword(db, 'admin', adminId, trimmed);
   } catch (e) {
     debugPrint('verifyAdminPassword: $e');
     return false;

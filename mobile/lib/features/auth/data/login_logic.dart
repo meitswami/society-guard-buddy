@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import '../../../utils/phone_utils.dart';
 
 export '../../../utils/phone_utils.dart' show normalizeLoginPhone;
@@ -20,13 +18,6 @@ LoginRole? loginRoleFromKey(String? key) => switch (key) {
 /// Web `useShowSuperadminLogin`: the superadmin entry shows only on desktop-wide screens (≥ 1024).
 bool showSuperadminEntryForWidth(double width) => width >= 1024;
 
-/// Web `SocietyListStatus`: which message to show under the society picker
-/// (null → hidden: while loading, or when the list loaded with societies).
-String? societyListStatusKey({required bool loading, required String? error, required int count}) {
-  if (loading || (error == null && count > 0)) return null;
-  return error != null ? 'login.societiesLoadFailed' : 'login.societiesEmpty';
-}
-
 /// Phone typed into a phone box: digits only, first 10 kept (web `.replace(/\D/g,'').slice(0, 10)`).
 String phoneInputDigits(String input) {
   final digits = input.replaceAll(RegExp(r'\D'), '');
@@ -40,15 +31,12 @@ String credentialIdentifier(LoginRole role, String raw) {
   return role == LoginRole.resident ? normalizeLoginPhone(idRaw) : idRaw;
 }
 
-/// Web `showBiometric`.
-bool showBiometricLogin({
-  required bool deviceSupported,
-  required String societyId,
-  required bool superadminMode,
-  required LoginRole? role,
-  required String flatId,
-}) =>
-    deviceSupported && societyId.isNotEmpty && !superadminMode && role != null && (role != LoginRole.resident || flatId.isNotEmpty);
+/// Web `showBiometric`: the fingerprint already names the person, so no society or flat is needed.
+bool showBiometricLogin({required bool deviceSupported, required bool superadminMode, required LoginRole role}) =>
+    deviceSupported && !superadminMode && role != LoginRole.admin;
+
+/// Residents who log in by OTP choose from their own flats, so only the others name a society.
+bool loginNeedsSociety(LoginRole role, LoginMode mode) => role != LoginRole.resident || mode == LoginMode.credentials;
 
 /// Bilingual text produced by pure helpers (the widget picks the current language).
 typedef BiText = ({String en, String hi});
@@ -111,6 +99,11 @@ BiText describeOtpError(String? code, {String? message}) {
       );
     case 'network-request-failed':
       return (en: 'Network error. Check your internet and try again.', hi: 'नेटवर्क त्रुटि। इंटरनेट जाँचें और फिर कोशिश करें।');
+    case 'server-unavailable':
+      return (
+        en: 'Your code is right, but the login server did not answer. Tap Resend OTP and try again.',
+        hi: 'आपका कोड सही है, पर लॉगिन सर्वर से उत्तर नहीं मिला। "ओटीपी फिर से भेजें" दबाकर फिर कोशिश करें।',
+      );
     case 'not-configured':
       return (
         en: 'SMS login is not configured. Add the FIREBASE_* keys to mobile/.env.',
@@ -152,42 +145,4 @@ String sanitizeResetIdentifier({required ResetMethod method, required ResetUserT
     return input.toUpperCase();
   }
   return input;
-}
-
-/// Guard lookup by phone uses the last 10 digits when at least 10 were typed; otherwise
-/// the input is treated as a guard id (null here).
-String? guardResetPhoneLast10(String identifier) {
-  final digits = identifier.replaceAll(RegExp(r'\D'), '');
-  final last10 = digits.length <= 10 ? digits : digits.substring(digits.length - 10);
-  return last10.length >= 10 ? last10 : null;
-}
-
-/// 6-digit reset code (`Math.floor(100000 + Math.random() * 900000)`).
-String generateResetCode([Random? random]) => (100000 + (random ?? Random.secure()).nextInt(900000)).toString();
-
-enum ResetPasswordProblem { invalidCode, tooShort, mismatch }
-
-/// Client-side checks of web `verifyAndReset` (in order).
-ResetPasswordProblem? validateResetInput({
-  required String token,
-  required String expectedToken,
-  required String newPassword,
-  required String confirmPassword,
-}) {
-  if (token != expectedToken) return ResetPasswordProblem.invalidCode;
-  if (newPassword.isEmpty || newPassword.length < 4) return ResetPasswordProblem.tooShort;
-  if (newPassword != confirmPassword) return ResetPasswordProblem.mismatch;
-  return null;
-}
-
-/// `notifications.message` of the "Ask admin to reset" request (English, exactly as web).
-String buildResetRequestMessage({
-  required String userName,
-  required String userType,
-  required String flatNumber,
-  required String identifier,
-}) {
-  final where = flatNumber.isNotEmpty ? 'Flat $flatNumber' : 'ID: $identifier';
-  return '$userName ($userType, $where) is requesting a password reset. They don\'t have an email set. '
-      'Please reset their password from the admin panel.';
 }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../services/auth_service.dart';
 import '../../core/ui/ui.dart';
 import '../../models/session_models.dart';
 import '../../providers/session_provider.dart';
@@ -166,6 +167,12 @@ class _SuperadminLoginViewState extends ConsumerState<SuperadminLoginView> {
         msg.contains('connection');
   }
 
+  String _loginErrorKey(Object e) => e is LoginLocked
+      ? 'login.tooManyAttempts'
+      : _looksLikeNetwork(e)
+          ? 'login.connectionProblem'
+          : 'login.invalidCredentials';
+
   Future<void> _submitPassword() async {
     setState(() => _error = '');
     final rawUser = _username.text;
@@ -179,7 +186,7 @@ class _SuperadminLoginViewState extends ConsumerState<SuperadminLoginView> {
     Map<String, dynamic>? data;
     Object? queryError;
     try {
-      data = await _repo.fetchSuperAdminByUsername(u);
+      data = await _repo.loginSuperAdmin(u, rawPass);
     } catch (e) {
       queryError = e;
     }
@@ -190,9 +197,7 @@ class _SuperadminLoginViewState extends ConsumerState<SuperadminLoginView> {
           ? (queryError.code ?? queryError.message)
           : '$queryError';
       SuperadminAudit.loginFailed(u, reason);
-      _setError(_looksLikeNetwork(queryError)
-          ? 'login.connectionProblem'
-          : 'login.invalidCredentials');
+      _setError(_loginErrorKey(queryError));
       return;
     }
     if (data == null) {
@@ -200,13 +205,7 @@ class _SuperadminLoginViewState extends ConsumerState<SuperadminLoginView> {
       _setError('login.invalidCredentials');
       return;
     }
-    final row = SuperAdminRow.fromJson(data);
-    if (row.password.trim() != rawPass.trim()) {
-      SuperadminAudit.loginFailed(u);
-      _setError('login.invalidCredentials');
-      return;
-    }
-    _afterPasswordOk(row, false);
+    _afterPasswordOk(SuperAdminRow.fromJson(data), false);
   }
 
   Future<void> _biometricLogin() async {
@@ -214,24 +213,27 @@ class _SuperadminLoginViewState extends ConsumerState<SuperadminLoginView> {
       _error = '';
       _bioLoading = true;
     });
-    final userId = await _bio.authenticate();
+    final device = await _bio.authenticate();
     if (!mounted) return;
-    if (userId == null) {
+    if (device == null) {
       setState(() => _bioLoading = false);
       _setError('biometric.notRegistered');
       return;
     }
     Map<String, dynamic>? data;
     try {
-      data = await _repo.fetchSuperAdminById(userId);
+      data = await _repo.loginWithDeviceKey(device.key);
+      if (data == null) await _bio.forget(device.userId);
     } catch (_) {
-      data = null;
+      if (!mounted) return;
+      setState(() => _bioLoading = false);
+      return _setError('login.connectionProblem');
     }
     if (!mounted) return;
     setState(() => _bioLoading = false);
     if (data == null) {
-      SuperadminAudit.loginFailed(userId, 'biometric_user_not_found');
-      _setError('login.invalidCredentials');
+      SuperadminAudit.loginFailed(device.userId, 'biometric_user_not_found');
+      _setError('biometric.notRegistered');
       return;
     }
     final row = SuperAdminRow.fromJson(data);
@@ -242,15 +244,25 @@ class _SuperadminLoginViewState extends ConsumerState<SuperadminLoginView> {
     _afterPasswordOk(row, true);
   }
 
-  void _submitTotp() {
+  Future<void> _submitTotp() async {
     setState(() => _error = '');
     final row = _pending;
-    final secret = row?.totpSecret;
-    if (row == null ||
-        secret == null ||
-        secret.isEmpty ||
-        !verifyTotpCode(secret, _totpCode.text)) {
-      _setError('superadmin.invalidAuthenticatorCode');
+    if (row == null) return;
+    setState(() => _loading = true);
+    String? error;
+    try {
+      if (!await _repo.verifyTotp(row.id, _totpCode.text)) {
+        error = 'superadmin.invalidAuthenticatorCode';
+      }
+    } catch (e) {
+      error = e is LoginLocked
+          ? 'login.tooManyAttempts'
+          : 'login.connectionProblem';
+    }
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (error != null) {
+      _setError(error);
       return;
     }
     _finishLogin(
@@ -285,7 +297,7 @@ class _SuperadminLoginViewState extends ConsumerState<SuperadminLoginView> {
       _setError('superadmin.couldNotSaveMfa');
       return;
     }
-    final next = row.copyWith(totpSecret: secret, totpEnabled: true);
+    final next = row.copyWith(totpSecret: 'configured', totpEnabled: true);
     setState(() {
       _pending = next;
       _recoveryEmailInput.text = next.recoveryEmail?.trim() ?? '';

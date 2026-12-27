@@ -4,15 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 
-import '../models/admin_user.dart';
+import '../core/supabase/db.dart';
 import '../models/biometric_enrollment.dart';
-import '../models/guard_session.dart';
-import '../models/resident_user.dart';
 import '../models/session_models.dart';
 import 'auth_service.dart';
 import 'biometric_service.dart';
-import 'geofence_service.dart';
-import 'guard_session_service.dart';
 
 class BiometricLoginFailure implements Exception {
   BiometricLoginFailure(this.message);
@@ -27,8 +23,6 @@ class BiometricLoginService {
   final _storage = const FlutterSecureStorage();
   final _biometric = BiometricService();
   final _auth = AuthService();
-  final _geofence = GeofenceService();
-  final _guardSessions = GuardSessionService();
 
   Future<List<BiometricEnrollment>> listEnrollments() async {
     if (kIsWeb) return const [];
@@ -40,21 +34,10 @@ class BiometricLoginService {
     for (final id in ids) {
       final row = await _storage.read(key: _enrollmentKey(id));
       if (row == null) continue;
-      out.add(BiometricEnrollment.fromJson(jsonDecode(row) as Map<String, dynamic>));
+      final enrollment = BiometricEnrollment.fromJson(jsonDecode(row) as Map<String, dynamic>);
+      if (enrollment.deviceKey.isNotEmpty) out.add(enrollment);
     }
     return out;
-  }
-
-  Future<List<BiometricEnrollment>> matchingEnrollments({
-    required String societyId,
-    required String role,
-    String? flatId,
-  }) async {
-    final all = await listEnrollments();
-    return all
-        .where((e) => e.matchesLogin(societyId: societyId, role: role, flatId: flatId))
-        .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
   }
 
   Future<({String role, String userDbId, bool allowed})?> userContextFromSession(
@@ -131,8 +114,24 @@ class BiometricLoginService {
       }
     }
 
+    final id = const Uuid().v4();
+    final String deviceKey;
+    try {
+      deviceKey = await AuthService.registerDevice(
+        db,
+        role: role,
+        userDbId: userDbId,
+        credentialId: id,
+        publicKey: 'native-local-auth:${defaultTargetPlatform.name}',
+        maxPerUser: maxEnrollmentsPerUser,
+      );
+    } catch (e) {
+      debugPrint('[biometric] register failed: $e');
+      throw BiometricLoginFailure('Could not register this device. Check your connection and log in again.');
+    }
+
     final enrollment = BiometricEnrollment(
-      id: const Uuid().v4(),
+      id: id,
       role: role,
       userDbId: userDbId,
       displayName: displayName,
@@ -142,6 +141,7 @@ class BiometricLoginService {
       flatNumber: flatNumber,
       guardId: guardId,
       createdAt: DateTime.now(),
+      deviceKey: deviceKey,
     );
 
     await _storage.write(
@@ -149,7 +149,7 @@ class BiometricLoginService {
       value: jsonEncode(enrollment.toJson()),
     );
 
-    final ids = existing.map((e) => e.id).toList()..add(enrollment.id);
+    final ids = (await listEnrollments()).map((e) => e.id).toList()..add(enrollment.id);
     await _storage.write(key: _indexKey, value: jsonEncode(ids));
 
     await _biometric.setEnabled(true);
@@ -198,6 +198,13 @@ class BiometricLoginService {
   }
 
   Future<void> removeEnrollment(String enrollmentId) async {
+    if (dbReady) {
+      try {
+        await db.from('biometric_credentials').delete().eq('credential_id', enrollmentId);
+      } catch (e) {
+        debugPrint('[biometric] server removal failed: $e');
+      }
+    }
     await _storage.delete(key: _enrollmentKey(enrollmentId));
     final all = await listEnrollments();
     final ids = all.where((e) => e.id != enrollmentId).map((e) => e.id).toList();
@@ -218,148 +225,5 @@ class BiometricLoginService {
     }
   }
 
-  Future<BiometricLoginResult> loginWithBiometric({
-    required String societyId,
-    required String role,
-    String? flatId,
-    BiometricEnrollment? enrollment,
-  }) async {
-    if (kIsWeb) throw BiometricLoginFailure('Use password or OTP on web');
-
-    final supported = await _biometric.isDeviceSupported();
-    if (!supported) throw BiometricLoginFailure('Biometrics not available');
-
-    final matches = await matchingEnrollments(
-      societyId: societyId,
-      role: role,
-      flatId: flatId,
-    );
-    if (matches.isEmpty) {
-      throw BiometricLoginFailure('Fingerprint login not set up for this account');
-    }
-
-    final picked = enrollment ?? matches.first;
-
-    final ok = await _biometric.authenticate(
-      reason: 'Sign in to Kutumbika',
-      biometricOnly: false,
-    );
-    if (!ok) throw BiometricLoginFailure('Biometric sign-in cancelled');
-
-    switch (role) {
-      case 'resident':
-        final resident = await _auth.fetchResidentById(picked.userDbId);
-        if (resident == null) throw BiometricLoginFailure('Resident account not found');
-        if (resident.flatId != flatId) {
-          throw BiometricLoginFailure('This fingerprint login is for a different flat');
-        }
-        final flatSociety = await _auth.fetchFlatSocietyId(resident.flatId);
-        if (flatSociety != societyId) {
-          throw BiometricLoginFailure('Society mismatch');
-        }
-        return BiometricLoginResult.resident(
-          societyId: societyId,
-          societyName: picked.societyName,
-          resident: resident,
-        );
-
-      case 'guard':
-        await _geofence.isWithinGeofence(societyId);
-        final guardRow = await _auth.fetchGuardByDbId(picked.userDbId);
-        if (guardRow == null || guardRow.societyId != societyId) {
-          throw BiometricLoginFailure('Guard account not found');
-        }
-        final shiftId = await _guardSessions.startShift(
-          societyId: societyId,
-          guard: guardRow.session,
-        );
-        if (shiftId == null) throw BiometricLoginFailure('Could not start guard shift');
-        return BiometricLoginResult.guard(
-          societyId: societyId,
-          societyName: picked.societyName,
-          guard: guardRow.session,
-          shiftId: shiftId,
-        );
-
-      case 'admin':
-        final admin = await _auth.fetchAdminById(picked.userDbId);
-        if (admin == null || admin.societyId != societyId) {
-          throw BiometricLoginFailure('Admin account not found');
-        }
-        if (!admin.permissions.biometric) {
-          throw BiometricLoginFailure('Biometric login disabled for this admin');
-        }
-        return BiometricLoginResult.admin(
-          societyId: societyId,
-          societyName: picked.societyName,
-          admin: admin,
-        );
-
-      default:
-        throw BiometricLoginFailure('Unsupported role');
-    }
-  }
-
   String _enrollmentKey(String id) => 'kutumbika_bio_login_$id';
-}
-
-sealed class BiometricLoginResult {
-  const BiometricLoginResult();
-
-  factory BiometricLoginResult.resident({
-    required String societyId,
-    required String societyName,
-    required ResidentUser resident,
-  }) = BiometricLoginResident;
-
-  factory BiometricLoginResult.guard({
-    required String societyId,
-    required String societyName,
-    required GuardSession guard,
-    required String shiftId,
-  }) = BiometricLoginGuard;
-
-  factory BiometricLoginResult.admin({
-    required String societyId,
-    required String societyName,
-    required AdminUser admin,
-  }) = BiometricLoginAdmin;
-}
-
-class BiometricLoginResident extends BiometricLoginResult {
-  const BiometricLoginResident({
-    required this.societyId,
-    required this.societyName,
-    required this.resident,
-  });
-
-  final String societyId;
-  final String societyName;
-  final ResidentUser resident;
-}
-
-class BiometricLoginGuard extends BiometricLoginResult {
-  const BiometricLoginGuard({
-    required this.societyId,
-    required this.societyName,
-    required this.guard,
-    required this.shiftId,
-  });
-
-  final String societyId;
-  final String societyName;
-  final GuardSession guard;
-  final String shiftId;
-}
-
-class BiometricLoginAdmin extends BiometricLoginResult {
-  const BiometricLoginAdmin({
-    required this.societyId,
-    required this.societyName,
-    required this.admin,
-  });
-
-  final String societyId;
-  final String societyName;
-  final AdminUser admin;
 }

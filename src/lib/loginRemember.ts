@@ -5,8 +5,9 @@ export type LoginRememberRole = 'guard' | 'admin' | 'resident';
 export type LoginRememberV1 = {
   v: 1;
   societyId?: string;
+  societyName?: string;
   role?: LoginRememberRole;
-  flatId?: string;
+  flatNumber?: string;
   /** Last used mobile / phone (digits), for resident or guard OTP / password login. */
   phone?: string;
 };
@@ -41,8 +42,11 @@ export function writeLoginRemember(patch: Partial<Omit<LoginRememberV1, 'v'>>): 
     if ('role' in patch) {
       next.role = patch.role || undefined;
     }
-    if ('flatId' in patch) {
-      next.flatId = patch.flatId?.trim() || undefined;
+    if ('societyName' in patch) {
+      next.societyName = patch.societyName?.trim() || undefined;
+    }
+    if ('flatNumber' in patch) {
+      next.flatNumber = patch.flatNumber?.trim() || undefined;
     }
     if ('phone' in patch) {
       next.phone = normalizePhone(patch.phone);

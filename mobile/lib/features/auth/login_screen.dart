@@ -5,10 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/config/env.dart';
+import '../../core/supabase/device_session.dart';
 import '../../core/ui/ui.dart';
 import '../../models/biometric_enrollment.dart';
-import '../../models/flat_row.dart';
-import '../../models/guard_session.dart';
 import '../../models/resident_user.dart';
 import '../../models/session_models.dart';
 import '../../providers/session_provider.dart';
@@ -17,7 +16,6 @@ import '../../services/biometric_login_service.dart';
 import '../../services/biometric_service.dart';
 import '../../services/guard_session_service.dart';
 import '../../services/login_remember.dart';
-import '../../services/resident_login_service.dart';
 import '../../services/society_service.dart';
 import '../public/data/society_signup_service.dart';
 import '../public/public_nav.dart';
@@ -25,18 +23,19 @@ import '../superadmin/superadmin_login_view.dart';
 import 'data/auth_audit.dart';
 import 'data/login_geofence.dart';
 import 'data/login_logic.dart';
-import 'data/login_societies_controller.dart';
 import 'password_reset_screen.dart';
 import 'widgets/guard_login_preview.dart';
 import 'widgets/login_footer.dart';
 import 'widgets/login_widgets.dart';
 import 'widgets/otp_login_flow.dart';
 import 'widgets/resident_otp_onboarding.dart';
+import 'widgets/society_finder.dart';
 
-/// Unified login — port of web `UnifiedLoginPage` (phones & tablets):
-/// society picker (retry / reload on reconnect) → role → flat (residents) →
-/// OTP (resident / guard) or ID & password, fingerprint quick login, guard preview,
-/// password reset, "Register a new society", legal footer, language / theme toggles.
+/// Unified login — port of web `UnifiedLoginPage`: role → OTP (resident / guard) or ID & password.
+/// After the OTP a resident chooses among their own flats. Guards, admins and residents with a
+/// password find their society by name or code, and type the flat number: nothing is listed
+/// before login. Also fingerprint quick login, guard preview, password reset, "Register a new
+/// society", legal footer, language / theme toggles.
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -47,20 +46,17 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _societyService = SocietyService();
   final _auth = AuthService();
-  final _residentLogin = ResidentLoginService();
   final _guardSessions = GuardSessionService();
-  late final LoginSocietiesController _societies = LoginSocietiesController(service: _societyService);
-  AppLifecycleListener? _lifecycle;
 
   final _identifier = TextEditingController();
   final _password = TextEditingController();
+  final _flatNumber = TextEditingController();
 
-  String _societyId = '';
-  LoginRole? _role;
-  List<FlatRow> _flats = const [];
-  bool _flatsLoading = false;
-  String _flatId = '';
-  int _flatsRequest = 0;
+  LoginSociety? _society;
+  LoginRole _role = LoginRole.resident;
+
+  /// The flats of the phone that was just verified, when there is more than one.
+  List<MyFlat> _myFlats = const [];
   bool _superadminMode = false;
   LoginMode _loginMode = LoginMode.otp;
   bool _showPassword = false;
@@ -69,15 +65,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _bioAvailable = false;
   bool _bioLoading = false;
   String _rememberedPhone = '';
-  bool _prefsRestored = false;
   PendingSocietySignup? _pendingSignup;
 
   @override
   void initState() {
     super.initState();
-    _societies.addListener(_onSocietiesChanged);
-    _societies.start();
-    _lifecycle = AppLifecycleListener(onResume: _societies.retryIfEmpty);
+    unawaited(_restoreRemembered());
     BiometricService().isDeviceSupported().then((v) {
       if (mounted) setState(() => _bioAvailable = v);
     });
@@ -88,135 +81,69 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   void dispose() {
-    _lifecycle?.dispose();
-    _societies.removeListener(_onSocietiesChanged);
-    _societies.dispose();
     _identifier.dispose();
     _password.dispose();
+    _flatNumber.dispose();
     super.dispose();
   }
 
   // ---------------------------------------------------------------------------
-  // Remembered society / role / flat / phone (web `readLoginRemember` effect)
+  // Remembered society / role / flat number / phone (web `readLoginRemember`)
   // ---------------------------------------------------------------------------
-
-  void _onSocietiesChanged() {
-    if (!mounted) return;
-    setState(() {});
-    if (_societies.societies.isEmpty || _prefsRestored) return;
-    _prefsRestored = true;
-    unawaited(_restoreRemembered());
-  }
 
   Future<void> _restoreRemembered() async {
     final rem = await LoginRemember.read();
     if (rem == null || !mounted) return;
     setState(() {
-      final sid = rem.societyId;
-      if (sid != null && _societies.societies.any((s) => s.id == sid)) _societyId = sid;
-      final role = loginRoleFromKey(rem.validRole);
-      if (role != null) {
-        _role = role;
-        if (role == LoginRole.admin) _loginMode = LoginMode.credentials;
-      }
-      final phone = rem.phone;
-      if (phone != null && phone.isNotEmpty) {
-        _identifier.text = phone;
-        _rememberedPhone = phone;
-      }
+      final id = rem.societyId;
+      final name = rem.societyName;
+      if (id != null && name != null) _society = LoginSociety(id: id, name: name);
+      _role = loginRoleFromKey(rem.validRole) ?? LoginRole.resident;
+      if (_role == LoginRole.admin) _loginMode = LoginMode.credentials;
+      _flatNumber.text = rem.flatNumber ?? '';
+      _rememberedPhone = rem.phone ?? '';
+      if (_role == LoginRole.resident) _identifier.text = _rememberedPhone;
     });
-    _reloadFlats();
   }
 
   void _persist(Map<String, String?> patch) => unawaited(LoginRemember.patch(patch));
-
-  /// Web flats effect on `[selectedSocietyId, loginRole]`.
-  void _reloadFlats() {
-    final request = ++_flatsRequest;
-    if (_societyId.isEmpty || _role != LoginRole.resident) {
-      setState(() {
-        _flats = const [];
-        _flatsLoading = false;
-        _flatId = '';
-      });
-      return;
-    }
-    setState(() => _flatsLoading = true);
-    final sid = _societyId;
-    () async {
-      List<FlatRow> flats;
-      try {
-        flats = await _societyService.fetchLoginFlats(sid);
-      } catch (_) {
-        flats = const [];
-      }
-      final rem = await LoginRemember.read();
-      if (!mounted || request != _flatsRequest) return;
-      setState(() {
-        _flats = flats;
-        _flatsLoading = false;
-        final remFlat = rem?.flatId;
-        _flatId = rem?.societyId == sid && remFlat != null && flats.any((f) => f.id == remFlat) ? remFlat : '';
-      });
-    }();
-  }
 
   // ---------------------------------------------------------------------------
   // Selections
   // ---------------------------------------------------------------------------
 
-  String get _societyName => _societies.societies.where((s) => s.id == _societyId).map((s) => s.name).firstOrNull ?? '';
-
-  void _onSociety(String? next) {
+  void _onSociety(LoginSociety? next) {
     setState(() {
-      _societyId = next ?? '';
-      _role = null;
-      _flatId = '';
+      _society = next;
+      _flatNumber.clear();
       _error = '';
     });
-    _persist({'societyId': next, 'role': null, 'flatId': null});
-    _reloadFlats();
+    _persist({'societyId': next?.id, 'societyName': next?.name, 'flatNumber': null});
   }
 
   void _onRole(LoginRole? next) {
+    if (next == null) return;
     setState(() {
       _role = next;
-      _flatId = '';
-      _error = '';
-      if (next == LoginRole.admin) _loginMode = LoginMode.credentials;
-    });
-    _persist({'societyId': _societyId, 'role': next?.name, 'flatId': null});
-    _reloadFlats();
-  }
-
-  void _onFlat(FlatRow? next) {
-    setState(() {
-      _flatId = next?.id ?? '';
+      _loginMode = next == LoginRole.admin ? LoginMode.credentials : LoginMode.otp;
+      _identifier.text = next == LoginRole.resident ? _rememberedPhone : '';
+      _password.clear();
+      _myFlats = const [];
       _error = '';
     });
-    _persist({'societyId': _societyId, 'role': 'resident', 'flatId': next?.id});
+    _persist({'role': next.name});
   }
 
   void _onOtpPhoneChange(String phone) {
     _rememberedPhone = phone;
-    _persist({
-      'phone': phone,
-      if (_societyId.isNotEmpty) 'societyId': _societyId,
-      if (_role != null) 'role': _role!.name,
-      if (_flatId.isNotEmpty) 'flatId': _flatId,
-    });
+    _persist({'role': _role.name, 'phone': phone});
   }
 
   void _onIdentifierChanged(String next) {
     if (_role != LoginRole.resident) return;
     final digits = phoneInputDigits(next);
     _rememberedPhone = digits;
-    _persist({
-      'role': 'resident',
-      'phone': digits,
-      if (_societyId.isNotEmpty) 'societyId': _societyId,
-      if (_flatId.isNotEmpty) 'flatId': _flatId,
-    });
+    _persist({'role': 'resident', 'phone': digits});
   }
 
   void _fail(String message) {
@@ -229,8 +156,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() => _error = context.t(key));
   }
 
-  Future<bool> _withinFence() async {
-    final result = await checkSocietyGeofence(_societyId, GeofencePolicy.permissive);
+  Future<bool> _withinFence(String societyId) async {
+    final result = await checkSocietyGeofence(societyId, GeofencePolicy.permissive);
+    // The guard was already logged in on the server to read the allowed area.
+    if (!result.ok) await DeviceSession.end();
     return result.ok;
   }
 
@@ -238,15 +167,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   // Session hand-off (router redirects on session change)
   // ---------------------------------------------------------------------------
 
-  Future<void> _enterResident(ResidentUser resident) async {
+  Future<void> _enterResident(ResidentUser resident, {required String societyId, required String societyName}) async {
+    _persist({
+      'societyId': societyId,
+      'societyName': societyName,
+      'role': 'resident',
+      'flatNumber': resident.flatNumber,
+      'phone': resident.phone,
+    });
     try {
-      await ref.read(sessionProvider.notifier).loginResident(societyId: _societyId, societyName: _societyName, resident: resident);
+      await ref.read(sessionProvider.notifier).loginResident(societyId: societyId, societyName: societyName, resident: resident);
     } catch (_) {}
   }
 
-  Future<void> _enterGuard(GuardSession guard, String shiftId) async {
+  /// Opens the shift of a guard whom the server accepted; an error is shown when it may not start.
+  Future<void> _enterGuard(GuardDbRow guard, LoginSociety society, {String method = 'password', String? phone}) async {
+    if (!await _withinFence(society.id)) return _failKey('admin.geofenceBlocked');
+    final session = guard.session;
+    final shiftId = await _guardSessions.establishGuardSession(societyId: society.id, guard: session);
+    if (!mounted) return;
+    if (shiftId == null) return _failKey('login.invalidCredentials');
+    if (method == 'fingerprint') {
+      AuthAudit.biometricLogin('guard', guard.dbId, session.name, societyId: society.id);
+    } else {
+      AuthAudit.loginSuccess('guard', session.guardId, session.name, method: method, societyId: society.id);
+    }
+    _persist({
+      'societyId': society.id,
+      'societyName': society.name,
+      'role': 'guard',
+      if (phone != null) 'phone': phone,
+    });
     try {
-      await ref.read(sessionProvider.notifier).loginGuard(societyId: _societyId, societyName: _societyName, guard: guard, shiftId: shiftId);
+      await ref
+          .read(sessionProvider.notifier)
+          .loginGuard(societyId: society.id, societyName: society.name, guard: session, shiftId: shiftId);
     } catch (_) {}
   }
 
@@ -256,71 +211,58 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _handleOtpVerified(String phone) async {
     _fail('');
-    if (_societyId.isEmpty) return _failKey('login.pickSocietyFirst');
-    final role = _role;
-    if (role == null) return _failKey('login.pickRoleFirst');
-    if (role == LoginRole.admin) return _failKey('login.adminUsePassword');
-    final normalized = normalizeLoginPhone(phone);
-
     try {
-      if (role == LoginRole.guard) {
-        final lookup = await _residentLogin.lookupGuardForOtp(normalized, _societyId);
+      if (_role == LoginRole.guard) {
+        final society = _society;
+        if (society == null) return _failKey('login.pickSocietyFirst');
+        final reply = await _auth.loginGuardByPhone(society.id);
         if (!mounted) return;
-        switch (lookup) {
-          case GuardOtpNotFound(:final reason):
-            return _fail(context
-                .t(reason == GuardOtpFailureReason.passwordMode ? 'login.guardOtpPasswordMode' : 'login.guardOtpPhoneNotRegistered'));
-          case GuardOtpFound(:final guard):
-            if (!await _withinFence()) {
-              if (mounted) _failKey('admin.geofenceBlocked');
-              return;
-            }
-            final session = guard.toSession();
-            final shiftId = await _guardSessions.establishGuardSession(societyId: _societyId, guard: session);
-            if (!mounted) return;
-            if (shiftId == null) return _failKey('login.invalidCredentials');
-            AuthAudit.loginSuccess('guard', guard.guardId, guard.name, method: 'otp', societyId: _societyId);
-            _persist({'societyId': _societyId, 'role': 'guard', 'phone': normalized});
-            await _enterGuard(session, shiftId);
-            return;
+        final row = reply.row;
+        if (row == null) {
+          return _failKey(reply.status == 'invalid' ? 'login.guardOtpPhoneNotRegistered' : loginErrorKey(reply.status));
         }
-      }
-
-      if (_flatId.isEmpty) return _failKey('login.pickFlatFirst');
-
-      final otherFlat = await _residentLogin.otherFlatForPhone(phone: normalized, societyId: _societyId);
-      if (!mounted) return;
-      if (otherFlat != null && otherFlat != _flatId) return _failKey('login.onboard.phoneOtherFlat');
-
-      final row = await _societyService.getResidentByPhoneInSociety(normalized, _societyId);
-      if (!mounted) return;
-      if (row != null) {
-        final resident = ResidentUser.fromRow(row);
-        if (resident.flatId != _flatId) return _failKey('login.onboard.phoneOtherFlat');
-        AuthAudit.loginSuccess('resident', resident.id, resident.name, method: 'otp', societyId: _societyId);
-        _persist({'societyId': _societyId, 'role': 'resident', 'flatId': _flatId, 'phone': normalized});
-        await _enterResident(resident);
+        await _enterGuard(AuthService.guardFromRow(row), society, method: 'otp', phone: normalizeLoginPhone(phone));
         return;
       }
 
-      final flat = _flats.where((f) => f.id == _flatId).firstOrNull;
-      if (flat == null) return _failKey('login.pickFlatFirst');
-      await _onboardAndEnter(phone: normalized, flatNumber: flat.flatNumber, method: 'otp');
+      final mine = await _auth.fetchMyFlats();
+      if (!mounted) return;
+      if (mine.status != 'ok') {
+        return _failKey(mine.status == 'ask_admin' ? 'login.phoneNotRegistered' : loginErrorKey(mine.status));
+      }
+      if (mine.flats.length == 1) return await _enterMyFlat(mine.flats.single);
+      setState(() => _myFlats = mine.flats);
+    } on LoginLocked {
+      _failKey('login.tooManyAttempts');
     } catch (_) {
       _failKey('login.connectionProblem');
     }
   }
 
-  /// First-time login for the flat (web `completeResidentOtpOnboarding` + session).
-  Future<void> _onboardAndEnter({required String phone, required String flatNumber, required String method}) async {
-    final flatId = _flatId;
-    final onboarded = await ResidentOtpOnboarding.run(context, phone: phone, flatId: flatId, flatNumber: flatNumber);
-    if (onboarded == null || !mounted) return;
-    if (onboarded.openFamilyTab) await LoginRemember.setOpenFamilyTab();
-    final user = onboarded.user;
-    AuthAudit.loginSuccess('resident', user.id, user.name, method: method, societyId: _societyId);
-    _persist({'societyId': _societyId, 'role': 'resident', 'flatId': flatId, 'phone': phone});
-    await _enterResident(user);
+  Future<void> _enterMyFlat(MyFlat flat) async {
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
+    try {
+      await _finishResident(await _auth.loginResidentByPhone(flat.flatId), method: 'otp');
+    } on LoginLocked {
+      _failKey('login.tooManyAttempts');
+    } catch (_) {
+      _failKey('login.connectionProblem');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _finishResident(LoginReply reply, {required String method}) async {
+    if (!mounted) return;
+    final result = await ResidentLoginFinisher.run(context, reply, joinFlat: _auth.joinFlat, onError: _failKey);
+    if (result == null || !mounted) return;
+    if (result.openFamilyTab) await LoginRemember.setOpenFamilyTab();
+    final user = result.user;
+    AuthAudit.loginSuccess('resident', user.id, user.name, method: method, societyId: result.societyId);
+    await _enterResident(user, societyId: result.societyId, societyName: result.societyName);
   }
 
   // ---------------------------------------------------------------------------
@@ -330,9 +272,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _handleCredentialLogin() async {
     FocusScope.of(context).unfocus();
     setState(() => _error = '');
-    if (_societyId.isEmpty) return _failKey('login.pickSocietyFirst');
+    final society = _society;
+    if (society == null) return _failKey('login.pickSocietyFirst');
     final role = _role;
-    if (role == null) return _failKey('login.pickRoleFirst');
+    final flatNumber = _flatNumber.text.trim();
+    if (role == LoginRole.resident && flatNumber.isEmpty) return _failKey('login.pickFlatFirst');
     final password = _password.text;
     if (_identifier.text.isEmpty || password.isEmpty) return _failKey('login.enterBoth');
 
@@ -342,74 +286,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       switch (role) {
         case LoginRole.admin:
-          final admin = await _auth.findAdminForLogin(societyId: _societyId, adminId: idRaw, password: password);
+          final admin = await _auth.findAdminForLogin(societyId: society.id, adminId: idRaw, password: password);
           if (!mounted) return;
           if (admin == null) {
-            AuthAudit.loginFailed('admin', idRaw, societyId: _societyId);
+            AuthAudit.loginFailed('admin', idRaw, societyId: society.id);
             return _failKey('login.invalidCredentials');
           }
-          AuthAudit.loginSuccess('admin', admin.id, admin.name, societyId: _societyId);
+          AuthAudit.loginSuccess('admin', admin.id, admin.name, societyId: society.id);
           try {
             await ref.read(sessionProvider.notifier).loginAdmin(
-                  societyId: admin.societyId ?? _societyId,
-                  societyName: _societyName,
+                  societyId: admin.societyId ?? society.id,
+                  societyName: society.name,
                   admin: admin,
                 );
           } catch (_) {}
           return;
 
         case LoginRole.guard:
-          final guard = await _auth.findGuardForLogin(societyId: _societyId, guardId: idRaw, password: password);
+          final guard = await _auth.findGuardForLogin(societyId: society.id, guardId: idRaw, password: password);
           if (!mounted) return;
           if (guard == null) {
-            AuthAudit.loginFailed('guard', idRaw, societyId: _societyId);
+            AuthAudit.loginFailed('guard', idRaw, societyId: society.id);
             return _failKey('login.invalidCredentials');
           }
-          if (!await _withinFence()) {
-            if (mounted) _failKey('admin.geofenceBlocked');
-            return;
-          }
-          final shiftId = await _guardSessions.establishGuardSession(societyId: _societyId, guard: guard.session);
-          if (!mounted) return;
-          if (shiftId == null) return _failKey('login.invalidCredentials');
-          AuthAudit.loginSuccess('guard', guard.session.guardId, guard.session.name, societyId: _societyId);
-          await _enterGuard(guard.session, shiftId);
+          await _enterGuard(guard, society);
           return;
 
         case LoginRole.resident:
-          if (_flatId.isEmpty) return _failKey('login.pickFlatFirst');
-          var flatNumber = _flats.where((f) => f.id == _flatId).map((f) => f.flatNumber).firstOrNull ?? '';
-          if (flatNumber.isEmpty) flatNumber = await _auth.fetchFlatNumber(_flatId);
-
-          final otherFlat = await _residentLogin.otherFlatForPhone(phone: id, societyId: _societyId);
-          if (!mounted) return;
-          if (otherFlat != null && otherFlat != _flatId) return _failKey('login.onboard.phoneOtherFlat');
-
-          final resident = await _auth.findResidentForPassword(flatId: _flatId, phone: id, password: password);
-          if (!mounted) return;
-          if (resident != null) {
-            AuthAudit.loginSuccess('resident', resident.id, resident.name, societyId: _societyId);
-            _persist({'societyId': _societyId, 'role': 'resident', 'flatId': _flatId, 'phone': id});
-            await _enterResident(resident);
-            return;
-          }
-
-          final onFlat = await _auth.residentLoginOnFlat(flatId: _flatId, phone: id);
-          if (!mounted) return;
-          if (onFlat != null && onFlat.password != password) {
-            AuthAudit.loginFailed('resident', idRaw, societyId: _societyId);
-            return _failKey('login.invalidCredentials');
-          }
-          if (!await _auth.flatPasswordMatches(flatId: _flatId, password: password)) {
-            AuthAudit.loginFailed('resident', idRaw, societyId: _societyId);
-            if (mounted) _failKey('login.invalidCredentials');
-            return;
-          }
-          if (!mounted) return;
-          // Flat password is right but this phone has no login yet → same steps as OTP.
-          await _onboardAndEnter(phone: id, flatNumber: flatNumber, method: 'password');
+          final reply = await _auth.loginResident(societyId: society.id, flatNumber: flatNumber, phone: id, password: password);
+          if (reply.status == 'invalid') AuthAudit.loginFailed('resident', idRaw, societyId: society.id);
+          await _finishResident(reply, method: 'password');
           return;
       }
+    } on LoginLocked {
+      if (mounted) _failKey('login.tooManyAttempts');
     } catch (_) {
       _failKey('login.connectionProblem');
     } finally {
@@ -448,54 +358,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _handleBiometricLogin() async {
     setState(() => _error = '');
-    if (_societyId.isEmpty) return _failKey('login.pickSocietyFirst');
     final role = _role;
-    if (role == null) return _failKey('login.pickRoleFirst');
-    if (role == LoginRole.admin) return _failKey('login.adminUsePassword');
-    if (role == LoginRole.resident && _flatId.isEmpty) return _failKey('login.pickFlatFirst');
 
     setState(() => _bioLoading = true);
     try {
       final roleKey = role.name;
-      final all = (await BiometricLoginService().listEnrollments()).where((e) => e.role == roleKey && e.societyId == _societyId).toList()
+      final all = (await BiometricLoginService().listEnrollments()).where((e) => e.role == roleKey).toList()
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       if (!mounted) return;
-      final usable = role == LoginRole.resident ? all.where((e) => e.flatId == _flatId).toList() : all;
-      if (usable.isEmpty) {
-        return _failKey(all.isNotEmpty ? 'login.onboard.phoneOtherFlat' : 'biometric.notRegistered');
-      }
-      final picked = await _pickEnrollment(usable);
+      if (all.isEmpty) return _failKey('biometric.notRegistered');
+      final picked = await _pickEnrollment(all);
       if (picked == null || !mounted) return;
 
       final ok = await BiometricService().authenticate(reason: context.t('biometric.loginButton'), biometricOnly: false);
       if (!mounted) return;
       if (!ok) return _fail(context.tr('Fingerprint sign-in cancelled', 'फ़िंगरप्रिंट प्रवेश रद्द किया गया'));
 
-      if (role == LoginRole.guard) {
-        final guard = await _auth.fetchGuardByDbId(picked.userDbId);
-        if (!mounted) return;
-        if (guard == null || guard.societyId != _societyId) return _failKey('login.invalidCredentials');
-        if (!await _withinFence()) {
-          if (mounted) _failKey('admin.geofenceBlocked');
-          return;
-        }
-        final shiftId = await _guardSessions.establishGuardSession(societyId: _societyId, guard: guard.session);
-        if (!mounted) return;
-        if (shiftId == null) return _failKey('login.invalidCredentials');
-        AuthAudit.biometricLogin('guard', guard.dbId, guard.session.name, societyId: _societyId);
-        await _enterGuard(guard.session, shiftId);
-        return;
+      final reply = await _auth.loginWithDeviceKey(roleKey, picked.deviceKey);
+      if (!mounted) return;
+      final row = reply.row;
+      if (row == null) {
+        // The password changed, or the device was removed from the list: register it again.
+        await BiometricLoginService().removeEnrollment(picked.id);
+        return _failKey('biometric.notRegistered');
       }
 
-      final resident = await _auth.fetchResidentById(picked.userDbId);
-      if (!mounted) return;
-      if (resident == null) return _failKey('login.invalidCredentials');
-      final flatSociety = await _auth.fetchFlatSocietyId(resident.flatId);
-      if (!mounted) return;
-      if (flatSociety != _societyId) return _failKey('login.invalidCredentials');
-      if (resident.flatId != _flatId) return _failKey('login.onboard.phoneOtherFlat');
-      AuthAudit.biometricLogin('resident', resident.id, resident.name, societyId: _societyId);
-      await _enterResident(resident);
+      final societyId = (row['society_id'] as String?) ?? picked.societyId;
+      final societyName = (row['society_name'] as String?) ?? picked.societyName;
+      if (role == LoginRole.guard) {
+        await _enterGuard(AuthService.guardFromRow(row), LoginSociety(id: societyId, name: societyName), method: 'fingerprint');
+        return;
+      }
+      final resident = ResidentUser.fromRow(row);
+      AuthAudit.biometricLogin('resident', resident.id, resident.name, societyId: societyId);
+      await _enterResident(resident, societyId: societyId, societyName: societyName);
     } catch (_) {
       _failKey('login.connectionProblem');
     } finally {
@@ -513,10 +409,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _error = '';
       _identifier.clear();
       _password.clear();
-      _role = null;
-      _flatId = '';
     });
-    _reloadFlats();
   }
 
   void _onSuperadminLoggedIn(SessionSuperadmin session) {
@@ -539,7 +432,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     await PublicNav.open(context, PublicPage.societySignupStatus);
     final pending = await SocietySignupStore.readPending();
     if (mounted) setState(() => _pendingSignup = pending);
-    _societies.retryIfEmpty();
   }
 
   Widget _errorText(String text) => Padding(
@@ -547,29 +439,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: context.tokens.destructive)),
       );
 
-  List<Widget> _societySection(bool showSuperadmin) {
+  /// Below the form: "Register a new society" and, on wide screens, the superadmin login.
+  List<Widget> _otherEntries(bool showSuperadmin) {
     final t = context.tokens;
-    final selected = _societies.societies.where((s) => s.id == _societyId).firstOrNull;
     return [
-      FieldLabel(context.t('login.selectSociety')),
-      SelectSheetField<SocietyRow>(
-        value: selected,
-        options: _societies.societies,
-        labelOf: (s) => s.name,
-        placeholder: _societies.loading && _societies.societies.isEmpty ? context.t('app.loading') : context.t('login.societyPlaceholder'),
-        sheetTitle: context.t('login.selectSociety'),
-        leadingIcon: Icons.apartment_outlined,
-        onChanged: (s) => _onSociety(s?.id),
-      ),
-      const SizedBox(height: 8),
-      SocietyListStatus(
-        loading: _societies.loading,
-        error: _societies.error,
-        count: _societies.societies.length,
-        onRetry: () => unawaited(_societies.reload()),
-      ),
-      if (Env.societySignupEnabled && _societyId.isEmpty) ...[
-        const SizedBox(height: 8),
+      if (Env.societySignupEnabled) ...[
+        const SizedBox(height: 24),
         RegisterSocietyCta(onTap: _openSignup),
         const SizedBox(height: 8),
         LoginHint(context.t('login.createSocietyCta'), size: 10, bottom: 0),
@@ -593,71 +468,61 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: Text(context.t('login.superadminPlatform'), style: const TextStyle(decoration: TextDecoration.underline)),
           ),
         ),
-      const SizedBox(height: 16),
     ];
   }
 
   List<Widget> _roleSection() {
-    final t = context.tokens;
     final role = _role;
-    final selectedFlat = _flats.where((f) => f.id == _flatId).firstOrNull;
     return [
       FieldLabel(context.t('login.roleLabel')),
       SelectSheetField<LoginRole>(
         value: role,
-        options: const [LoginRole.guard, LoginRole.admin, LoginRole.resident],
+        options: const [LoginRole.resident, LoginRole.guard, LoginRole.admin],
         labelOf: (r) => context.t(switch (r) {
           LoginRole.guard => 'login.roleGuard',
           LoginRole.admin => 'login.roleAdmin',
           LoginRole.resident => 'login.roleResident',
         }),
-        placeholder: context.t('login.rolePlaceholder'),
+        placeholder: context.t('login.roleLabel'),
         sheetTitle: context.t('login.roleLabel'),
+        allowPlaceholder: false,
         onChanged: _onRole,
       ),
       const SizedBox(height: 12),
-      if (role == null) LoginHint(context.t('login.pickRoleFirst')),
-      if (role == LoginRole.resident) ...[
-        FieldLabel(context.t('login.flatLabel')),
-        SelectSheetField<FlatRow>(
-          value: selectedFlat,
-          options: _flats,
-          labelOf: (f) => f.flatNumber,
-          placeholder: _flatsLoading ? context.t('login.flatsLoading') : context.t('login.flatPlaceholder'),
-          sheetTitle: context.t('login.flatLabel'),
-          enabled: !_flatsLoading && _flats.isNotEmpty,
-          leadingIcon: Icons.home_outlined,
-          onChanged: _onFlat,
-        ),
-        const SizedBox(height: 8),
-        if (_flatsLoading) Text(context.t('login.flatsLoading'), style: TextStyle(fontSize: 11, color: t.mutedForeground)),
-        if (!_flatsLoading && _flats.isEmpty)
-          Text(context.t('login.noFlatsForSociety'), style: TextStyle(fontSize: 11, height: 1.5, color: t.warning)),
-        if (!_flatsLoading && _flats.isNotEmpty && _flatId.isEmpty)
-          Text(context.t('login.pickFlatFirst'), style: TextStyle(fontSize: 11, color: t.mutedForeground)),
-        const SizedBox(height: 12),
-      ],
       if (role == LoginRole.admin) LoginHint(context.t('login.adminUsePassword')),
       if (role == LoginRole.guard) const GuardLoginPreview(),
-      if (role != null) ...[
-        LoginModeToggle(
-          mode: _loginMode,
-          otpDisabled: role == LoginRole.admin,
-          onChanged: (m) => setState(() {
-            _loginMode = m;
-            _error = '';
-          }),
-        ),
-        const SizedBox(height: 16),
-      ],
+      LoginModeToggle(
+        mode: _loginMode,
+        otpDisabled: role == LoginRole.admin,
+        onChanged: (m) => setState(() {
+          _loginMode = m;
+          _myFlats = const [];
+          _error = '';
+        }),
+      ),
+      const SizedBox(height: 16),
     ];
   }
 
+  List<Widget> _myFlatsSection() => [
+        Text(context.t('login.chooseYourFlat'), style: AppText.bodyMedium(context)),
+        const SizedBox(height: 8),
+        for (final flat in _myFlats) ...[
+          LoginChoiceTile(
+            title: flat.flatNumber,
+            subtitle: flat.societyName,
+            icon: Icons.home_outlined,
+            onTap: _loading ? null : () => _enterMyFlat(flat),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ];
+
   Widget _biometricButton() => BiometricQuickButton(onPressed: _handleBiometricLogin, loading: _bioLoading);
 
-  List<Widget> _credentialsForm(bool showBio) {
+  List<Widget> _credentialsForm(LoginSociety society) {
     final t = context.tokens;
-    final role = _role!;
+    final role = _role;
     final label = switch (role) {
       LoginRole.resident => context.t('common.phone'),
       LoginRole.admin => context.t('admin.adminId'),
@@ -669,11 +534,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       LoginRole.guard => context.t('login.guardIdPlaceholder'),
     };
     return [
-      if (showBio && role != LoginRole.admin) _biometricButton(),
       AutofillGroup(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (role == LoginRole.resident) ...[
+              FieldLabel(context.t('login.flatLabel')),
+              TextField(
+                controller: _flatNumber,
+                style: AppText.mono(context, size: 14),
+                autocorrect: false,
+                textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.next,
+                onChanged: (v) => _persist({'flatNumber': v}),
+                decoration: InputDecoration(hintText: context.t('login.flatPlaceholder')),
+              ),
+              const SizedBox(height: 12),
+            ],
             FieldLabel(label),
             TextField(
               controller: _identifier,
@@ -721,7 +598,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       const SizedBox(height: 4),
       Center(
         child: TextButton(
-          onPressed: () => PasswordResetScreen.open(context, userType: resetUserTypeFor(role), societyId: _societyId),
+          onPressed: () => PasswordResetScreen.open(context, userType: resetUserTypeFor(role), societyId: society.id),
           style: TextButton.styleFrom(foregroundColor: t.primary, textStyle: const TextStyle(fontSize: 12)),
           child: Text(context.t('login.forgotPassword'), style: const TextStyle(decoration: TextDecoration.underline)),
         ),
@@ -734,38 +611,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final width = MediaQuery.sizeOf(context).width;
     final showSuperadmin = showSuperadminEntryForWidth(width);
     final role = _role;
-    final showBio = showBiometricLogin(
-      deviceSupported: _bioAvailable,
-      societyId: _societyId,
-      superadminMode: _superadminMode,
-      role: role,
-      flatId: _flatId,
-    );
+    final society = _society;
+    final needsSociety = loginNeedsSociety(role, _loginMode);
+    final otp = _loginMode == LoginMode.otp;
 
     final content = <Widget>[
       const LoginBrandHeader(),
       if (_superadminMode) ...[
         SuperadminLoginView(onLoggedIn: _onSuperadminLoggedIn, onBack: _exitSuperadmin),
       ] else ...[
-        ..._societySection(showSuperadmin),
-        if (_societyId.isEmpty) LoginHint(context.t('login.pickSocietyFirst')),
-        if (_societyId.isNotEmpty) ...[
-          ..._roleSection(),
-          if (role != null && _loginMode == LoginMode.otp && role != LoginRole.admin) ...[
-            if (showBio) _biometricButton(),
-            OtpLoginFlow(
-              key: ValueKey('otp-$_societyId-${role.name}'),
-              embedded: true,
-              initialPhone: _rememberedPhone,
-              onPhoneChange: _onOtpPhoneChange,
-              onVerified: _handleOtpVerified,
-              title: context.tr('Login with OTP', 'ओटीपी से प्रवेश'),
-              subtitle: role == LoginRole.resident ? context.t('resident.loginSubtitle') : context.t('login.guardLogin'),
-            ),
-          ],
-          if (role != null && (_loginMode == LoginMode.credentials || role == LoginRole.admin)) ..._credentialsForm(showBio),
-          if (_loginMode == LoginMode.otp && _error.isNotEmpty) _errorText(_error),
-        ],
+        ..._roleSection(),
+        if (showBiometricLogin(deviceSupported: _bioAvailable, superadminMode: _superadminMode, role: role)) _biometricButton(),
+        if (needsSociety) SocietyFinder(value: society, onChanged: _onSociety, find: _societyService.findSociety),
+        if (_myFlats.isNotEmpty) ..._myFlatsSection(),
+        if (otp && _myFlats.isEmpty && (!needsSociety || society != null))
+          OtpLoginFlow(
+            key: ValueKey('otp-${role.name}'),
+            embedded: true,
+            initialPhone: _rememberedPhone,
+            onPhoneChange: _onOtpPhoneChange,
+            onVerified: _handleOtpVerified,
+            title: context.tr('Login with OTP', 'ओटीपी से प्रवेश'),
+            subtitle: role == LoginRole.resident ? context.t('resident.loginSubtitle') : context.t('login.guardLogin'),
+          ),
+        if (!otp && society != null) ..._credentialsForm(society),
+        if ((otp || society == null) && _error.isNotEmpty) _errorText(_error),
+        ..._otherEntries(showSuperadmin),
       ],
     ];
 

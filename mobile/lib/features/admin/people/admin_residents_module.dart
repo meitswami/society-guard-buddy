@@ -54,7 +54,6 @@ class _AdminResidentsModuleState extends State<AdminResidentsModule> {
 
   String? _expandedId;
   _DetailView _detail = _DetailView.manage;
-  final Set<String> _showPassword = {};
   bool _exporting = false;
   String? _pendingExpand;
 
@@ -747,8 +746,6 @@ class _AdminResidentsModuleState extends State<AdminResidentsModule> {
     final t = context.tokens;
     final ownerGroup = members.where((m) => m.group == 'owner').toList();
     final tenantGroup = members.where((m) => m.group == 'tenant').toList();
-    final showPass = _showPassword.contains(flat.id);
-    final flatPass = logins.isNotEmpty ? logins.first.password : null;
 
     return [
       if (_metaEditId == flat.id)
@@ -870,20 +867,6 @@ class _AdminResidentsModuleState extends State<AdminResidentsModule> {
                       color: t.primary,
                       icon: Icons.key_outlined)),
               TintIconButton(
-                icon: showPass
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                filled: false,
-                padding: 4,
-                size: 14,
-                color: t.mutedForeground,
-                tooltip:
-                    context.tr('Show/Hide Password', 'पासवर्ड दिखाएँ/छिपाएँ'),
-                onPressed: () => setState(() => showPass
-                    ? _showPassword.remove(flat.id)
-                    : _showPassword.add(flat.id)),
-              ),
-              TintIconButton(
                 icon: Icons.refresh,
                 filled: false,
                 padding: 4,
@@ -898,7 +881,7 @@ class _AdminResidentsModuleState extends State<AdminResidentsModule> {
               TextSpan(
                   text: context.tr('Password (shared): ', 'पासवर्ड (साझा): ')),
               TextSpan(
-                text: showPass ? (flatPass ?? '') : '••••••••',
+                text: '••••••••',
                 style: AppText.mono(context, size: 11, weight: FontWeight.w600),
               ),
             ])),

@@ -68,7 +68,6 @@ class GuardSessionService {
     return GuardSession(
       guardId: guardRow['guard_id'] as String,
       name: guardRow['name'] as String,
-      password: guardRow['password'] as String,
       loginTime: shift['login_time'] as String?,
     );
   }

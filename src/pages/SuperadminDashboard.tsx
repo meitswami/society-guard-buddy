@@ -238,7 +238,7 @@ interface SocietyRole {
   permissions?: unknown;
 }
 interface Admin {
-  id: string; name: string; admin_id: string; password: string;
+  id: string; name: string; admin_id: string;
   society_id: string | null; role_id: string | null; email: string | null;
 }
 

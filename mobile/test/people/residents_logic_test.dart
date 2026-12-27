@@ -307,7 +307,7 @@ void main() {
     });
   });
 
-  test('planNewResidentLogins reuses the flat password', () {
+  test('planNewResidentLogins leaves the flat password to the database', () {
     final plan = planNewResidentLogins(
       latestMembers: [
         {
@@ -326,7 +326,7 @@ void main() {
         {'name': 'NoPhone', 'phone': '', 'relation': 'spouse'},
       ],
       existingUsers: [
-        {'phone': '9000000002', 'password': 'TigerMango10@'},
+        {'phone': '9000000002'},
       ],
       flatId: 'f1',
       flatNumber: '101',
@@ -338,7 +338,7 @@ void main() {
         'phone': '9000000001',
         'flat_id': 'f1',
         'flat_number': '101',
-        'password': 'TigerMango10@',
+        'password': '',
         'must_change_password': true
       },
     ]);

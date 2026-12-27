@@ -162,11 +162,10 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
     }
     setState(() => _passLoading = true);
     try {
-      final ok = await _repo.verifyPassword(residentId: widget.session.resident.id, password: cur);
+      final ok = await _repo.changeFlatPassword(residentId: widget.session.resident.id, current: cur, next: next);
       if (!ok) {
         if (mounted) _err(context.tr('Current password is wrong', 'वर्तमान कूटशब्द गलत है'));
       } else {
-        await _repo.setFlatPassword(flatId: widget.session.resident.flatId, password: next);
         if (mounted) {
           AppFeedback.toast(
               context, context.tr('Password changed for all flatmates', 'सभी फ्लैट सदस्यों के लिए कूटशब्द बदला गया'),

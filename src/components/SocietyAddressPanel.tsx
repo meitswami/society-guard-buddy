@@ -30,6 +30,7 @@ export default function SocietyAddressPanel() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [societyName, setSocietyName] = useState('');
+  const [loginCode, setLoginCode] = useState('');
   const [draft, setDraft] = useState<AddressDraft>(emptyDraft);
 
   const reload = useCallback(async () => {
@@ -42,7 +43,7 @@ export default function SocietyAddressPanel() {
     setLoading(true);
     const { data, error } = await supabase
       .from('societies')
-      .select('name, address, city, state, pincode')
+      .select('name, address, city, state, pincode, login_code' as 'name, address, city, state, pincode')
       .eq('id', societyId)
       .maybeSingle();
     setLoading(false);
@@ -51,6 +52,7 @@ export default function SocietyAddressPanel() {
       return;
     }
     setSocietyName(data?.name ?? '');
+    setLoginCode((data as { login_code?: string } | null)?.login_code ?? '');
     setDraft({
       address: data?.address ?? '',
       city: data?.city ?? '',
@@ -106,6 +108,14 @@ export default function SocietyAddressPanel() {
           {societyName ? (
             <p className="text-xs font-medium text-foreground">{societyName}</p>
           ) : null}
+          {loginCode && (
+            <div className="rounded-lg bg-muted px-3 py-2">
+              <p className="text-xs">
+                {t('settings.loginCode')}: <strong className="font-mono text-sm select-all">{loginCode}</strong>
+              </p>
+              <p className="text-[10px] text-muted-foreground leading-relaxed">{t('settings.loginCodeHint')}</p>
+            </div>
+          )}
 
           <label className="block space-y-1">
             <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/env.dart';
 import '../core/session/app_session.dart';
+import '../core/supabase/device_session.dart';
 import '../core/supabase/supabase_bootstrap.dart';
 import '../models/admin_user.dart';
 import '../models/guard_session.dart';
@@ -235,6 +236,7 @@ class SessionNotifier extends AsyncNotifier<AppSessionState> {
     } else {
       await AppSession.clear();
     }
+    await DeviceSession.end();
     state = const AsyncData(SessionUnauthenticated());
   }
 }

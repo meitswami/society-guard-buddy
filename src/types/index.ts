@@ -1,7 +1,6 @@
 export interface Guard {
   id: string;
   name: string;
-  password: string;
   loginTime?: string;
   logoutTime?: string;
 }

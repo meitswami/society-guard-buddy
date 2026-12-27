@@ -198,6 +198,11 @@ class _MemberFormPageState extends State<MemberFormPage> {
           tone: BadgeTone.success,
         );
       }
+      if (res.newFlatPassword != null && mounted) {
+        await showPasswordDialog(context,
+            title: context.tr('Flat login created', 'फ्लैट लॉगिन बनाया गया'),
+            password: res.newFlatPassword!);
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
