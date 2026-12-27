@@ -97,6 +97,16 @@ BEGIN
   ASSERT NOT EXISTS (SELECT 1 FROM private.login_secrets WHERE subject_id = '00000000-0000-4000-8000-000000000002');
 END $$;
 
+-- A signup keeps the new admin's password only until the society exists.
+DO $$
+DECLARE s uuid;
+BEGIN
+  INSERT INTO public.society_signups (society_name, status, admin_password) VALUES ('S', 'paid', 'pw') RETURNING id INTO s;
+  ASSERT (SELECT admin_password FROM public.society_signups WHERE id = s) = 'pw';
+  UPDATE public.society_signups SET status = 'provisioned' WHERE id = s;
+  ASSERT (SELECT admin_password IS NULL FROM public.society_signups WHERE id = s);
+END $$;
+
 -- The API role can log in, but cannot reach the hashes or the erase function.
 SET LOCAL ROLE anon;
 DO $$
