@@ -2,8 +2,15 @@
 
 ## How it works
 Kutumbika uses **Firebase Cloud Messaging (FCM)**. It is free with no message limit, delivers instantly, and is what
-Android uses underneath every push service, OneSignal included. OneSignal is not needed:
-`send-push-notification` only falls back to it when `FIREBASE_SERVICE_ACCOUNT_JSON` is missing.
+Android uses underneath every push service, OneSignal included.
+
+**OneSignal** has a separate job: announcements that the owner writes and sends from the OneSignal dashboard.
+No code on our server sends through it, so the same alert never arrives twice. It needs only the public App ID
+(GitHub variable `VITE_ONESIGNAL_APP_ID`; empty = not loaded) and no key on the server. Audience tags:
+`user_type` (admin, guard, resident) and `society_id`. Its service worker is `public/push/onesignal/`, because the
+site-wide worker belongs to Firebase.
+
+**Browsers** get the automatic alerts only when the site is built with `VITE_FIREBASE_VAPID_KEY`.
 
 | Event | How the resident is alerted |
 |---|---|

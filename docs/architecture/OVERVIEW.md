@@ -113,9 +113,8 @@ flowchart LR
   B --> C{delivery_batch_id?}
   C -->|Yes| D[Batched send]
   D --> E[send-push-notification EF]
-  E --> F{FCM JSON set?}
-  F -->|Yes| G[FCM HTTP v1]
-  F -->|No| H[OneSignal REST]
+  E --> G[FCM HTTP v1]
+  O[Owner: announcement in the OneSignal dashboard] --> H[OneSignal]
   B --> I[Resident opens notification]
   I --> J[Update read_at + is_read]
 ```
