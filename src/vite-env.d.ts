@@ -15,6 +15,8 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_MEASUREMENT_ID?: string;
   /** Web Push / FCM: Firebase Console → Project settings → Cloud Messaging → Web Push certificates */
   readonly VITE_FIREBASE_VAPID_KEY?: string;
+  /** OneSignal App ID (public). Empty: OneSignal is not loaded. */
+  readonly VITE_ONESIGNAL_APP_ID?: string;
   /** reCAPTCHA Enterprise site key — Google Cloud reCAPTCHA; must match Firebase Auth / App Check linkage */
   readonly VITE_RECAPTCHA_ENTERPRISE_SITE_KEY?: string;
   /** If true, block OTP when server-side recaptcha-assessment has transient errors. */

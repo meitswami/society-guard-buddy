@@ -1,4 +1,5 @@
 import type { AdminPanelPermissions } from '@/lib/adminPermissions';
+import { unlinkOneSignalUser } from '@/lib/onesignal';
 
 const KEY = 'sgb_app_session_v1';
 
@@ -47,6 +48,7 @@ export function writePersistedSession(session: PersistedSessionV1): void {
 }
 
 export function clearPersistedSession(): void {
+  unlinkOneSignalUser();
   try {
     localStorage.removeItem(KEY);
   } catch {

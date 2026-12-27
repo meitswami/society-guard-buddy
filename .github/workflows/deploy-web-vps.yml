@@ -6,10 +6,10 @@ name: Deploy web to VPS
 #
 # Required secret:  VPS_SSH_KEY (private key printed by deploy/vps/setup-server.sh)
 # Optional secrets: VPS_HOST, VPS_USER, VPS_PORT, VPS_KNOWN_HOSTS (defaults below)
-#           VITE_FIREBASE_VAPID_KEY (web push), VITE_RECAPTCHA_* (if used) - copy from Vercel
+#           VITE_FIREBASE_VAPID_KEY (public key; without it browsers get no automatic alerts), VITE_RECAPTCHA_* (if used) - copy from Vercel
 #           VITE_SUPABASE_*, other VITE_FIREBASE_* override the defaults below. Those defaults are the
 #           public browser values, already shipped in mobile/.env.example and public/firebase-messaging-sw.js.
-# Variables: VPS_PATH (default /var/www/kutumbika), VPS_PUBLIC_URL (default https://kutumbika.brandzaha.in)
+# Variables: VITE_ONESIGNAL_APP_ID (public; empty = OneSignal is not loaded), VPS_PATH (default /var/www/kutumbika), VPS_PUBLIC_URL (default https://kutumbika.brandzaha.in)
 
 on:
   push:
@@ -66,6 +66,7 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID || '1:1056891603634:web:0b2aec95e4ad06e29897ab' }}
           VITE_FIREBASE_MEASUREMENT_ID: ${{ secrets.VITE_FIREBASE_MEASUREMENT_ID || 'G-EGBKYGWKMN' }}
           VITE_FIREBASE_VAPID_KEY: ${{ secrets.VITE_FIREBASE_VAPID_KEY }}
+          VITE_ONESIGNAL_APP_ID: ${{ vars.VITE_ONESIGNAL_APP_ID }}
           VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: ${{ secrets.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY }}
           VITE_RECAPTCHA_ASSESSMENT_STRICT: ${{ secrets.VITE_RECAPTCHA_ASSESSMENT_STRICT }}
         run: |

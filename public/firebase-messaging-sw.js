@@ -38,9 +38,11 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  const title = payload.notification?.title || 'Kutumbika';
-  const body = payload.notification?.body || '';
-  const icon = payload.notification?.icon || '/favicon.ico';
+  // Firebase already shows messages that carry a notification. Showing it here again would alert twice.
+  if (payload.notification) return undefined;
+  const title = payload.data?.title || 'Kutumbika';
+  const body = payload.data?.body || '';
+  const icon = '/icons/icon-192.png';
   const data = payload.data || {};
   const options = {
     body,

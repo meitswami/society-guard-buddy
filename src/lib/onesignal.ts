@@ -1,72 +1,85 @@
 import { registerFcmWebUser } from '@/lib/fcmWeb';
 
-// OneSignal helper for user registration & tagging
+/**
+ * OneSignal carries only the announcements that the owner sends from the OneSignal dashboard.
+ * Every automatic alert (visitors, bills, notices, emergencies) goes through Firebase, so the same
+ * alert never arrives twice. See docs/mobile/NOTIFICATIONS.md.
+ */
+type OneSignalSdk = {
+  init(opts: Record<string, unknown>): Promise<void>;
+  login(externalId: string): Promise<void>;
+  logout(): Promise<void>;
+  User: {
+    addTags(tags: Record<string, string>): void | Promise<void>;
+    PushSubscription: { optIn(): Promise<void> };
+  };
+};
+
 declare global {
   interface Window {
-    OneSignalDeferred: Array<(OneSignal: any) => void>;
+    OneSignalDeferred?: Array<(OneSignal: OneSignalSdk) => void | Promise<void>>;
   }
 }
 
-const APP_ID = '56605d90-2aff-4fb3-b97d-e423ad959d0b';
 const ONESIGNAL_SDK = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js';
+// A folder of its own: the site-wide worker (scope `/`) belongs to Firebase and the installed web app.
+const WORKER_DIR = 'push/onesignal/';
+
+const appId = () => (import.meta.env.VITE_ONESIGNAL_APP_ID ?? '').trim();
 
 let initialized = false;
 
-function ensureOneSignalScript(): void {
-  if (typeof document === 'undefined') return;
-  if (document.querySelector('script[data-kutumbika-onesignal]')) return;
-  const s = document.createElement('script');
-  s.src = ONESIGNAL_SDK;
-  s.defer = true;
-  s.dataset.kutumbikaOnesignal = '1';
-  document.head.appendChild(s);
+/** Queue work for the SDK. Does nothing while no OneSignal app is configured. */
+function withOneSignal(fn: (OneSignal: OneSignalSdk) => Promise<void>): void {
+  if (typeof window === 'undefined' || !appId()) return;
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  window.OneSignalDeferred.push(async (OneSignal) => {
+    try {
+      await fn(OneSignal);
+    } catch (e) {
+      console.warn('[OneSignal]', e);
+    }
+  });
 }
 
 export const initOneSignal = () => {
-  if (initialized) return;
+  if (initialized || typeof document === 'undefined' || !appId()) return;
   initialized = true;
-  window.OneSignalDeferred = window.OneSignalDeferred || [];
-  window.OneSignalDeferred.push(async (OneSignal: any) => {
-    await OneSignal.init({ appId: APP_ID });
-  });
-  ensureOneSignalScript();
+  withOneSignal((OneSignal) =>
+    OneSignal.init({
+      appId: appId(),
+      serviceWorkerPath: `${WORKER_DIR}OneSignalSDKWorker.js`,
+      serviceWorkerParam: { scope: `/${WORKER_DIR}` },
+    }),
+  );
+  const s = document.createElement('script');
+  s.src = ONESIGNAL_SDK;
+  s.defer = true;
+  document.head.appendChild(s);
 };
 
-/** Register this user with OneSignal and tag them for targeted notifications */
-export const registerOneSignalUser = (opts: {
+/** Register this browser for push after a login: Firebase first, then OneSignal. */
+export const registerPushUser = async (opts: {
   userType: 'admin' | 'guard' | 'resident';
   userId: string;
   userName: string;
   flatNumber?: string;
   societyId?: string | null;
-}) => {
-  window.OneSignalDeferred = window.OneSignalDeferred || [];
-  window.OneSignalDeferred.push(async (OneSignal: any) => {
-    // Set external user id for targeting
+}): Promise<void> => {
+  // Firebase asks for the notification permission. Waiting for it means people are asked once.
+  await registerFcmWebUser({ ...opts, societyId: opts.societyId ?? null });
+  withOneSignal(async (OneSignal) => {
     await OneSignal.login(opts.userId);
-
-    // Add tags for filtering
+    // For choosing an audience in the dashboard. No names or phone numbers leave our server.
     await OneSignal.User.addTags({
       user_type: opts.userType,
-      user_id: opts.userId,
-      user_name: opts.userName,
-      ...(opts.flatNumber ? { flat_number: opts.flatNumber } : {}),
       ...(opts.societyId ? { society_id: opts.societyId } : {}),
     });
-  });
-  void registerFcmWebUser({
-    userType: opts.userType,
-    userId: opts.userId,
-    userName: opts.userName,
-    flatNumber: opts.flatNumber,
-    societyId: opts.societyId ?? null,
+    if (typeof Notification !== 'undefined' && Notification.permission !== 'denied') {
+      await OneSignal.User.PushSubscription.optIn();
+    }
   });
 };
 
-/** Prompt for push notification permission */
-export const promptPushPermission = () => {
-  window.OneSignalDeferred = window.OneSignalDeferred || [];
-  window.OneSignalDeferred.push(async (OneSignal: any) => {
-    await OneSignal.Slidedown.promptPush();
-  });
-};
+/** After a logout this browser is no longer linked to the person. */
+export const unlinkOneSignalUser = () => withOneSignal((OneSignal) => OneSignal.logout());

@@ -9,8 +9,6 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-const ONESIGNAL_APP_ID = "56605d90-2aff-4fb3-b97d-e423ad959d0b";
-
 type ServiceAccount = {
   client_email: string;
   private_key: string;
@@ -44,6 +42,9 @@ async function getFcmAccessToken(sa: ServiceAccount): Promise<string> {
   }
   return json.access_token as string;
 }
+
+/** Web notifications need full https addresses for their link and icon. */
+const SITE_URL = (Deno.env.get("PUBLIC_SITE_URL")?.trim() || "https://kutumbika.brandzaha.in").replace(/\/+$/, "");
 
 /** Visitor-at-gate approvals ring loudly on phones (Android channel + bundled sound). */
 const VISITOR_KIND = "visitor_approval";
@@ -84,14 +85,17 @@ async function sendFcmToToken(
       payload: { aps: { sound: visitor ? "visitor_bell.caf" : "default" } },
     },
   };
-  if (imageUrl) {
-    message.webpush = {
-      notification: { title, body, image: imageUrl },
-      fcm_options: { link: "/" },
-    };
-  } else {
-    message.webpush = { fcm_options: { link: "/" } };
-  }
+  // Browsers show this themselves (public/firebase-messaging-sw.js does not show it a second time).
+  message.webpush = {
+    notification: {
+      title,
+      body,
+      icon: `${SITE_URL}/icons/icon-192.png`,
+      vibrate: [180, 80, 180],
+      ...(imageUrl ? { image: imageUrl } : {}),
+    },
+    fcm_options: { link: `${SITE_URL}/` },
+  };
 
   const res = await fetch(
     `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
@@ -253,66 +257,8 @@ serve(async (req) => {
       );
     }
 
-    const ONESIGNAL_REST_API_KEY = Deno.env.get("ONESIGNAL_REST_API_KEY");
-    if (!ONESIGNAL_REST_API_KEY) {
-      return new Response(
-        JSON.stringify({
-          error: "Configure FIREBASE_SERVICE_ACCOUNT_JSON or ONESIGNAL_REST_API_KEY for push",
-        }),
-        {
-          status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        },
-      );
-    }
-
-    const payload: Record<string, unknown> = {
-      app_id: ONESIGNAL_APP_ID,
-      headings: { en: title },
-      contents: { en: message },
-    };
-
-    if (Array.isArray(media_items) && media_items.length > 0) {
-      const firstImage = media_items.find((m: { kind?: string; url?: string }) => m?.kind === "image" && m?.url);
-      const firstVideo = media_items.find((m: { kind?: string; url?: string }) => m?.kind === "video" && m?.url);
-      const thumb = firstImage?.url || firstVideo?.url;
-      if (thumb) {
-        (payload as { big_picture?: string }).big_picture = thumb;
-      }
-      (payload as { data?: Record<string, string> }).data = {
-        media_count: String(media_items.length),
-        has_video: media_items.some((m: { kind?: string }) => m?.kind === "video") ? "1" : "0",
-      };
-    }
-
-    if (target_type === "all") {
-      payload.included_segments = ["Subscribed Users"];
-    } else if (target_type === "flat" && target_flat_numbers?.length > 0) {
-      payload.filters = target_flat_numbers.flatMap((flat: string, i: number) => {
-        const filter: unknown[] = [];
-        if (i > 0) filter.push({ operator: "OR" });
-        filter.push({ field: "tag", key: "flat_number", value: flat });
-        return filter;
-      });
-    } else if (target_type === "user" && target_ids?.length > 0) {
-      payload.include_aliases = { external_id: target_ids };
-      payload.target_channel = "push";
-    } else {
-      payload.included_segments = ["Subscribed Users"];
-    }
-
-    const res = await fetch("https://api.onesignal.com/notifications", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Basic ${ONESIGNAL_REST_API_KEY}`,
-      },
-      body: JSON.stringify(payload),
-    });
-
-    const result = await res.json();
-
-    return new Response(JSON.stringify({ success: true, channel: "onesignal", onesignal_response: result }), {
+    return new Response(JSON.stringify({ error: "Configure FIREBASE_SERVICE_ACCOUNT_JSON for push" }), {
+      status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {

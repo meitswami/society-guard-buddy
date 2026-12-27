@@ -30,7 +30,7 @@
 
 | Function | Purpose |
 |----------|---------|
-| `send-push-notification` | FCM / OneSignal |
+| `send-push-notification` | FCM |
 | `send-emergency-alert` | Push + WhatsApp |
 | `send-otp` / `verify-otp` | OTP store (web uses Firebase instead) |
 | `recaptcha-assessment` | Phone auth abuse protection |

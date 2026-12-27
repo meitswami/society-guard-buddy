@@ -15,7 +15,7 @@ export type PushNotificationBody = {
   sound_custom_url?: string;
 };
 
-/** Best-effort FCM / OneSignal push (same contract as NotificationCenter). */
+/** Best-effort FCM push (same contract as NotificationCenter). */
 export async function invokePushNotification(body: PushNotificationBody): Promise<void> {
   try {
     const sound =

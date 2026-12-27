@@ -66,7 +66,7 @@ npm run lint
 npm run build
 ```
 
-Copy [`.env.example`](.env.example) to `.env`. Key areas: `VITE_SUPABASE_*`, optional `VITE_FIREBASE_*` (OTP + FCM), reCAPTCHA, and Edge Function secrets (FCM, OneSignal, Cashfree, WhatsApp, Resend). Details in `.env.example`.
+Copy [`.env.example`](.env.example) to `.env`. Key areas: `VITE_SUPABASE_*`, optional `VITE_FIREBASE_*` (OTP + FCM), reCAPTCHA, and Edge Function secrets (FCM, Cashfree, WhatsApp, Resend). Details in `.env.example`.
 
 **Database:** apply all SQL under `supabase/migrations/` through **`20260707150000`** (full index in **[docs/VERSION-2-RELEASE.md](./docs/VERSION-2-RELEASE.md)**). With Supabase CLI linked to your project: `supabase db push`. Ensure Storage buckets **`notification-media`**, **`guard-documents`**, and **`society-documents`** exist.
 
