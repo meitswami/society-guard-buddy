@@ -25,7 +25,9 @@ read the (private) repository. Run the script as root.
    - the database password (Project Settings → Database; resetting it does not affect the app)
    - the `service_role` or a secret key (Project Settings → API Keys)
 4. **Edge Function secrets.** Supabase does not show saved values again, only their names (Edge Functions → Secrets).
-   Take the values from your own notes, or create new ones in Firebase, Meta (WhatsApp), Cashfree, Resend and Anthropic.
+   Take the values from your own notes, or create new ones in Firebase, Meta (WhatsApp), Cashfree, Resend and Cloudflare.
+   For the AI kiosk (free): Cloudflare dashboard → **Workers AI** → **Use REST API** → **Create a Workers AI API Token**.
+   The token is `CLOUDFLARE_AI_TOKEN`; the Account ID on the same page is `CLOUDFLARE_ACCOUNT_ID`.
 
 In the steps below:
 ```bash

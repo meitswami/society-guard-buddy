@@ -1572,8 +1572,8 @@ const translations: Record<string, Record<Lang, string>> = {
   },
   'kiosk.setup.cloudAi': { en: 'Cloud AI understanding', hi: 'क्लाउड AI समझ' },
   'kiosk.setup.cloudAiHint': {
-    en: 'Uses the kiosk-assistant function (Claude) when speech is unclear, and to spell Hindi names in English.',
-    hi: 'बोली साफ़ न होने पर और हिंदी नाम को अंग्रेज़ी में लिखने के लिए kiosk-assistant फ़ंक्शन (Claude) का उपयोग।',
+    en: 'Uses a free cloud AI (Cloudflare) when speech is unclear, and to spell Hindi names in English.',
+    hi: 'बोली साफ़ न होने पर और हिंदी नाम को अंग्रेज़ी में लिखने के लिए मुफ़्त क्लाउड AI (Cloudflare) का उपयोग।',
   },
   'kiosk.setup.capturePhoto': { en: 'Save visitor photo from camera', hi: 'कैमरे से आगंतुक की फोटो सहेजें' },
   'kiosk.setup.askVehicle': { en: 'Ask about vehicle', hi: 'वाहन के बारे में पूछें' },
