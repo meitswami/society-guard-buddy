@@ -26,10 +26,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Unified login (web UnifiedLoginPage): brand header, society picker, register CTA, footer.
+    // Unified login (web UnifiedLoginPage): brand header, society picker, footer.
     expect(find.text('Kutumbika'), findsOneWidget);
     expect(find.text('SELECT YOUR SOCIETY'), findsOneWidget);
-    expect(find.text('Register a new society'), findsOneWidget);
+    // The paid society signup is offered on the website only (see Env.societySignupEnabled).
+    expect(find.text('Register a new society'), findsNothing);
     expect(find.text('Select a society to sign in.'), findsOneWidget);
     expect(find.text('Privacy Policy'), findsOneWidget);
   });

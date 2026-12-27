@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../config/env.dart';
 import '../../features/admin/admin_shell.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/guard/guard_shell.dart';
@@ -71,8 +72,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/contact', builder: (_, __) => const ContactScreen()),
       GoRoute(path: '/delete-account', builder: (_, __) => const DeleteAccountScreen()),
       GoRoute(path: '/about', builder: (_, __) => const AboutScreen()),
-      GoRoute(path: '/society-signup', builder: (_, __) => const SocietySignupScreen()),
-      GoRoute(path: '/society-signup/status', builder: (_, __) => const SocietySignupStatusScreen()),
+      if (Env.societySignupEnabled) ...[
+        GoRoute(path: '/society-signup', builder: (_, __) => const SocietySignupScreen()),
+        GoRoute(path: '/society-signup/status', builder: (_, __) => const SocietySignupStatusScreen()),
+      ],
     ],
   );
 });

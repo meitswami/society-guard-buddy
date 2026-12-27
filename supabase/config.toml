@@ -34,3 +34,13 @@ verify_jwt = false
 # OTP login: the caller is a device session (anonymous Supabase user), checked inside.
 [functions.verify-phone-login]
 verify_jwt = false
+
+# Society signup payments: called from the public signup pages, and by Cashfree (which signs its requests).
+[functions.cashfree-init-order]
+verify_jwt = false
+
+[functions.cashfree-poll-status]
+verify_jwt = false
+
+[functions.cashfree-webhook]
+verify_jwt = false

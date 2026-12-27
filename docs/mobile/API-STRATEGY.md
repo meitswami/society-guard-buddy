@@ -34,7 +34,7 @@
 | `send-emergency-alert` | Push + WhatsApp |
 | `send-otp` / `verify-otp` | OTP store (web uses Firebase instead) |
 | `recaptcha-assessment` | Phone auth abuse protection |
-| `phonepe-init-order` / `phonepe-poll-status` / `phonepe-callback` | Society signup payments |
+| `cashfree-init-order` / `cashfree-poll-status` / `cashfree-webhook` | Society signup payments |
 | `maintenance-reminder` | Finance reminders |
 | `backup-export` | Superadmin backup |
 | `superadmin-recovery-send` / `verify` | TOTP recovery |
@@ -44,7 +44,7 @@
 
 - **Firebase Auth** — resident/guard OTP (web client SDK)
 - **FCM / OneSignal** — push notifications
-- **PhonePe** — payments (edge functions)
+- **Cashfree** — payments (edge functions)
 - **WhatsApp Graph API** — emergency alerts
 
 ## How web talks to the backend

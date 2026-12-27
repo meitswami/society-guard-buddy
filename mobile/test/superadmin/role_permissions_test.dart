@@ -169,7 +169,7 @@ void main() {
     });
   });
 
-  test('seeded templates match phonepe-callback', () {
+  test('seeded templates match societySignup.ts', () {
     final byslug = {
       for (final t in kSeededRoleTemplates) t.slug: t.permissions
     };

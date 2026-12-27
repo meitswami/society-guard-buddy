@@ -114,7 +114,7 @@ void main() {
       expect(l.blockNames, ['A']);
     });
 
-    test('makeReferralCode (phonepe-callback)', () {
+    test('makeReferralCode (societySignup.ts)', () {
       expect(makeReferralCode('Evergreen Heights Society', '1a2b3c4d-0000'),
           'EVERHE-1A2B3C');
       expect(makeReferralCode('Evergreen Heights', 'abcdef12-3456'),

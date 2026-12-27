@@ -56,6 +56,11 @@ Store the `.jks` and passwords somewhere safe. Losing them means another key res
   - Biometric: app lock.
 - Target audience: adults (society residents/staff). Contains no ads.
 
+### Paid society signup
+Google Play and the App Store do not allow an app to sell this kind of digital service through an outside payment page ([Google](https://support.google.com/googleplay/android-developer/answer/10281818), [Apple 3.1.1 and 3.1.3](https://developer.apple.com/app-store/review/guidelines/)). The app therefore only lets existing societies log in, and shows no signup, price or link to it. Societies sign up on the website.
+
+For a build shared outside the stores, `--dart-define=SOCIETY_SIGNUP=true` brings the signup back.
+
 ## F. Local build (optional, needs Android Studio / SDK)
 ```bash
 cd mobile

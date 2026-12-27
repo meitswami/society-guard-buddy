@@ -22,7 +22,7 @@ class KioskSettings {
   /// Ask the flat's resident to approve before saving the entry.
   final bool requireApproval;
 
-  /// Use the `kiosk-assistant` Edge Function (Claude) when local parsing is unsure.
+  /// Use the `kiosk-assistant` Edge Function (Cloudflare Workers AI) when local parsing is unsure.
   final bool useCloudAi;
 
   /// Save a camera snapshot with the entry.

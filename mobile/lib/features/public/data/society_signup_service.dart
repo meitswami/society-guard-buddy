@@ -2,12 +2,14 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
+
 import '../../../core/supabase/db.dart';
 
 /// Onboarding price shown on the signup page (edge function `base_price_inr`).
 const kSocietySignupPriceInr = 8500;
 
-/// Web `SocietySignupDraft` (`src/lib/phonepeClient.ts`).
+/// Web `SocietySignupDraft` (`src/lib/societySignupClient.ts`).
 class SocietySignupDraft {
   const SocietySignupDraft({
     this.societyName = '',
@@ -49,7 +51,7 @@ class SocietySignupDraft {
   bool get canSubmit =>
       societyName.trim().isNotEmpty && contactPhone.trim().isNotEmpty && adminId.trim().isNotEmpty && adminPassword.trim().isNotEmpty;
 
-  /// `phonepe-init-order` body (required fields trimmed like the web `onPay`).
+  /// `cashfree-init-order` body (required fields trimmed like the web `onPay`).
   Map<String, dynamic> toBody() => {
         'society_name': societyName.trim(),
         'address': address,
@@ -70,9 +72,9 @@ class SocietySignupDraft {
       };
 }
 
-/// `phonepe-init-order` response.
-class PhonePeInitResult {
-  const PhonePeInitResult({
+/// `cashfree-init-order` response.
+class SignupInitResult {
+  const SignupInitResult({
     this.alreadyExists = false,
     this.signupId = '',
     this.token = '',
@@ -88,7 +90,7 @@ class PhonePeInitResult {
   final String redirectUrl;
   final String societyName;
 
-  factory PhonePeInitResult.fromJson(Map<String, dynamic> j) => PhonePeInitResult(
+  factory SignupInitResult.fromJson(Map<String, dynamic> j) => SignupInitResult(
         alreadyExists: j['alreadyExists'] == true,
         signupId: '${j['signupId'] ?? ''}',
         token: '${j['token'] ?? ''}',
@@ -98,7 +100,7 @@ class PhonePeInitResult {
       );
 }
 
-/// `phonepe-poll-status` response.
+/// `cashfree-poll-status` response.
 class SignupPollResult {
   const SignupPollResult({required this.signupId, required this.status, required this.societyName, this.order});
 
@@ -119,7 +121,7 @@ class SignupPollResult {
 /// failed / cancelled.
 ({String? key, String? literal}) signupStatusTitle(String status) {
   final s = status.toLowerCase();
-  if (s == 'pending' || s == 'paid') return (key: 'signup.successPending', literal: null);
+  if (s == 'pending') return (key: 'signup.successPending', literal: null);
   if (s == 'provisioned') return (key: 'signup.successDone', literal: null);
   if (s == 'failed' || s == 'cancelled') return (key: null, literal: s.toUpperCase());
   return (key: 'signup.successProvisioning', literal: null);
@@ -136,25 +138,35 @@ bool signupStatusFailed(String status) {
   return s == 'failed' || s == 'cancelled';
 }
 
+/// Translation key for a failed `cashfree-init-order` call.
+String signupErrorKey(Object error) {
+  final details = error is FunctionException ? error.details : null;
+  return switch (details is Map ? details['code'] : null) {
+    'phone_invalid' => 'signup.phoneInvalid',
+    'admin_id_taken' => 'signup.adminIdTaken',
+    _ => 'signup.errorGeneric',
+  };
+}
+
 const kSignupPollInterval = Duration(milliseconds: 2500);
 
-/// Edge functions used by the web `phonepeClient.ts`.
-abstract final class PhonePeClient {
-  static Future<PhonePeInitResult> initOrder(SocietySignupDraft draft) async {
-    final data = await invokeFunction('phonepe-init-order', draft.toBody());
-    if (data == null) throw StateError('Empty phonepe-init-order response');
-    return PhonePeInitResult.fromJson(data);
+/// Edge functions used by the web `societySignupClient.ts`.
+abstract final class SignupPaymentClient {
+  static Future<SignupInitResult> initOrder(SocietySignupDraft draft) async {
+    final data = await invokeFunction('cashfree-init-order', draft.toBody());
+    if (data == null) throw StateError('Empty cashfree-init-order response');
+    return SignupInitResult.fromJson(data);
   }
 
   static Future<SignupPollResult> pollStatus({required String signupId, required String token}) async {
-    final data = await invokeFunction('phonepe-poll-status', {'signupId': signupId, 'token': token});
-    if (data == null) throw StateError('Empty phonepe-poll-status response');
+    final data = await invokeFunction('cashfree-poll-status', {'signupId': signupId, 'token': token});
+    if (data == null) throw StateError('Empty cashfree-poll-status response');
     return SignupPollResult.fromJson(data);
   }
 }
 
 /// Signup started on this device, waiting for payment / provisioning. Native apps cannot
-/// rely on PhonePe redirecting back into the app, so the status page reads this.
+/// rely on the payment page redirecting back into the app, so the status page reads this.
 class PendingSocietySignup {
   const PendingSocietySignup({required this.signupId, required this.token, this.redirectUrl = '', this.societyName = ''});
 
