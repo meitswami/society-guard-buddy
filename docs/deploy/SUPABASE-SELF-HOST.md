@@ -25,7 +25,7 @@ read the (private) repository. Run the script as root.
    - the database password (Project Settings → Database; resetting it does not affect the app)
    - the `service_role` or a secret key (Project Settings → API Keys)
 4. **Edge Function secrets.** Supabase does not show saved values again, only their names (Edge Functions → Secrets).
-   Take the values from your own notes, or create new ones in Firebase, Meta (WhatsApp), PhonePe, Resend and Cloudflare.
+   Take the values from your own notes, or create new ones in Firebase, Meta (WhatsApp), Cashfree, Resend and Cloudflare.
    For the AI kiosk (free): Cloudflare dashboard → **Workers AI** → **Use REST API** → **Create a Workers AI API Token**.
    The token is `CLOUDFLARE_AI_TOKEN`; the Account ID on the same page is `CLOUDFLARE_ACCOUNT_ID`.
 
@@ -69,7 +69,7 @@ Then:
 1. **Web:** change the default `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in
    `.github/workflows/deploy-web-vps.yml` and merge. If GitHub secrets with those names exist, update them instead: they win.
 2. **Vercel:** send the old address to `https://kutumbika.brandzaha.in`, or it stops working.
-3. **PhonePe dashboard:** change the webhook to `https://kutumbika-api.brandzaha.in/functions/v1/phonepe-callback`.
+3. **Payments:** nothing to change. Every order tells Cashfree the webhook address (docs/deploy/CASHFREE.md).
 4. **Mobile:** put the new `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the `APP_ENV` GitHub secret before the next build.
 5. Test login, a visitor entry with approval, a file upload, a payment and a notification.
 

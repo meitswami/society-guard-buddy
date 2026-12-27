@@ -102,7 +102,7 @@ void main() {
     });
     test('status title and terminal states', () {
       expect(signupStatusTitle('pending').key, 'signup.successPending');
-      expect(signupStatusTitle('paid').key, 'signup.successPending');
+      expect(signupStatusTitle('paid').key, 'signup.successProvisioning');
       expect(signupStatusTitle('provisioned').key, 'signup.successDone');
       expect(signupStatusTitle('failed').literal, 'FAILED');
       expect(signupStatusTitle('').key, 'signup.successProvisioning');

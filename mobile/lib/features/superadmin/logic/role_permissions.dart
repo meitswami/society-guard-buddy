@@ -2,7 +2,7 @@
 /// `NEW_CUSTOM_ROLE_PERMISSIONS`, `FULL_ADMIN_PERMISSIONS`, `mergeRolePermissions`,
 /// `permissionsFromAdminJoin`, `isAdminTabAllowed`) including the `fixed_assets`
 /// and `documents` keys, plus the seeded role templates used by the
-/// `phonepe-callback` edge function. Used by the Superadmin permission matrix.
+/// `_shared/societySignup.ts` edge function module. Used by the Superadmin permission matrix.
 library;
 
 /// One flag on `society_roles.permissions` — same keys and order as the web type.
@@ -180,7 +180,7 @@ class RoleTemplate {
       RolePermissions.fromMap({for (final k in keys) k: true});
 }
 
-/// Seeded roles exactly as `supabase/functions/phonepe-callback` provisions them.
+/// Seeded roles exactly as `supabase/functions/_shared/societySignup.ts` provisions them.
 final List<RoleTemplate> kSeededRoleTemplates = [
   RoleTemplate(
       slug: 'admin',

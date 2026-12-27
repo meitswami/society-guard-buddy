@@ -14,6 +14,7 @@ const TermsOfServicePage = lazy(() => import("./pages/TermsOfServicePage"));
 const ContactPage = lazy(() => import("./pages/ContactPage"));
 const DeleteAccountPage = lazy(() => import("./pages/DeleteAccountPage"));
 const NewSocietySignupPage = lazy(() => import("./pages/NewSocietySignupPage"));
+const SocietySignupPayPage = lazy(() => import("./pages/SocietySignupPayPage"));
 const SocietySignupStatusPage = lazy(() => import("./pages/SocietySignupStatusPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 
@@ -46,6 +47,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/society-signup" element={<NewSocietySignupPage />} />
+          <Route path="/society-signup/pay" element={<SocietySignupPayPage />} />
           <Route path="/society-signup/status" element={<SocietySignupStatusPage />} />
           <Route path="/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/terms" element={<TermsOfServicePage />} />

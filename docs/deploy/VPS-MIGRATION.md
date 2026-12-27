@@ -59,12 +59,12 @@ The database can move to the VPS as well: see [SUPABASE-SELF-HOST.md](./SUPABASE
 ## 6. Settings that use the domain (do these before switching users over)
 1. **Firebase → Authentication → Settings → Authorized domains**: add `kutumbika.brandzaha.in`. Phone OTP login fails without it.
 2. **reCAPTCHA Enterprise key** (Google Cloud → Security → reCAPTCHA): add the new domain to the key's domain list.
-3. **Supabase → Edge Functions → Secrets**: set `PUBLIC_SITE_URL=https://kutumbika.brandzaha.in`, then redeploy `phonepe-init-order`. PhonePe returns users to this URL after paying for a new-society signup.
+3. **Supabase → Edge Functions → Secrets**: set `PUBLIC_SITE_URL=https://kutumbika.brandzaha.in`, then redeploy `cashfree-init-order`. Cashfree returns users to this URL after paying for a new-society signup.
 4. **Google Cloud → APIs & Services → Credentials**: if the browser API key has *HTTP referrer* restrictions, add `https://kutumbika.brandzaha.in/*`.
 5. Mobile app: set `WEB_APP_URL=https://kutumbika.brandzaha.in` in `mobile/.env` (or the `APP_ENV` CI secret). The app opens legal pages and signup there.
 
 ## 7. Switch over
-Open `https://kutumbika.brandzaha.in`, then test: login (password + OTP), the AI kiosk camera and mic, a PhonePe test signup, and push notifications.
+Open `https://kutumbika.brandzaha.in`, then test: login (password + OTP), the AI kiosk camera and mic, a Cashfree test signup, and push notifications.
 When everything works, point any old links to the new domain. Then remove the Vercel project, or leave it redirecting.
 
 ## Rollback
