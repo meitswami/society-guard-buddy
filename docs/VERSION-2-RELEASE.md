@@ -84,7 +84,7 @@
 ### Platform / integrations
 
 - **`setSocietyId`** — skip clearing society-scoped lists when UUID unchanged.
-- **Society signup** — PhonePe payment + provisioning (`phonepe-*` edge functions).
+- **Society signup** — Cashfree payment + provisioning (`cashfree-*` edge functions).
 - **Superadmin backup export** — JSON export of all tables via `backup-export` edge function.
 - **Support tickets** — resident feedback form; superadmin ticket viewer.
 - **Dual push stack** — FCM web tokens primary; OneSignal SDK registration + REST fallback when FCM service account not configured.
@@ -203,7 +203,7 @@ See README **Getting started** for `VITE_*` variables and Edge Function secrets.
 - Supabase project with all migrations applied
 - `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
 - FCM: `VITE_FIREBASE_VAPID_KEY` + `FIREBASE_SERVICE_ACCOUNT_JSON` secret
-- Optional: OneSignal, WhatsApp, PhonePe, Resend (per feature)
+- Optional: OneSignal, WhatsApp, Cashfree, Resend (per feature)
 
 **Rollback:** No automated down-migrations. Restore from Supabase backup before applying if unsure. Feature flags are not used — schema and code deploy together.
 

@@ -9,7 +9,7 @@ import 'public_nav.dart';
 import 'society_signup_status_screen.dart';
 
 /// Port of web `NewSocietySignupPage` (`/society-signup`): society, contact and admin
-/// details → `phonepe-init-order` → PhonePe checkout in an in-app browser → status polling.
+/// details → `cashfree-init-order` → payment page in an in-app browser → status polling.
 class SocietySignupScreen extends StatefulWidget {
   const SocietySignupScreen({super.key});
 
@@ -72,7 +72,7 @@ class _SocietySignupScreenState extends State<SocietySignupScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _loading = true);
     try {
-      final res = await PhonePeClient.initOrder(draft);
+      final res = await SignupPaymentClient.initOrder(draft);
       if (!mounted) return;
       if (res.alreadyExists) {
         AppFeedback.toast(
@@ -88,14 +88,14 @@ class _SocietySignupScreenState extends State<SocietySignupScreen> {
         societyName: draft.societyName.trim(),
       );
       await SocietySignupStore.savePending(pending);
-      await openPhonePeCheckout(res.redirectUrl);
+      await openSignupCheckout(res.redirectUrl);
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
         builder: (_) => SocietySignupStatusScreen(signupId: res.signupId, token: res.token, paymentUrl: res.redirectUrl),
       ));
     } catch (e) {
-      debugPrint('phonepe-init-order failed: $e');
-      if (mounted) AppFeedback.toast(context, context.t('signup.errorGeneric'), tone: BadgeTone.alert);
+      debugPrint('cashfree-init-order failed: $e');
+      if (mounted) AppFeedback.toast(context, context.t(signupErrorKey(e)), tone: BadgeTone.alert);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -450,9 +450,9 @@ class _UpperCase extends TextInputFormatter {
       newValue.copyWith(text: newValue.text.toUpperCase());
 }
 
-/// Opens the PhonePe checkout in an in-app browser (Custom Tabs / SFSafariViewController,
+/// Opens the payment page in an in-app browser (Custom Tabs / SFSafariViewController,
 /// which can hand UPI intents to payment apps); falls back to the external browser.
-Future<void> openPhonePeCheckout(String url) async {
+Future<void> openSignupCheckout(String url) async {
   final uri = Uri.parse(url);
   var ok = false;
   try {

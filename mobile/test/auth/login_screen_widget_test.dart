@@ -28,14 +28,16 @@ void main() {
     await TranslationsStore.load();
   });
 
-  testWidgets('unified login shows society picker, register CTA and footer', (tester) async {
+  testWidgets('unified login shows society picker and footer, and sells nothing', (tester) async {
     await tester.pumpWidget(_host(const LoginScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Kutumbika'), findsOneWidget);
     expect(find.text('SELECT YOUR SOCIETY'), findsOneWidget);
     expect(find.text('No active societies found.'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Register a new society'), findsOneWidget);
+    // Store rules: the paid society signup is offered on the website only.
+    expect(find.text('Register a new society'), findsNothing);
+    expect(find.textContaining('8,500'), findsNothing);
     expect(find.text('Select a society to sign in.'), findsOneWidget);
     expect(find.text('Privacy Policy'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);
@@ -43,7 +45,7 @@ void main() {
     expect(find.text('Platform superadmin login'), findsNothing);
   });
 
-  testWidgets('footer opens the privacy policy and the CTA opens signup', (tester) async {
+  testWidgets('footer opens the privacy policy', (tester) async {
     await tester.pumpWidget(_host(const LoginScreen()));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Privacy Policy'));
@@ -51,9 +53,6 @@ void main() {
     expect(find.text('1. Information we collect'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Register a new society'));
-    await tester.pumpAndSettle();
-    expect(find.text('Create your society'), findsOneWidget);
   });
 
   testWidgets('phone width (360dp): login, signup, reset and legal pages lay out without overflow', (tester) async {

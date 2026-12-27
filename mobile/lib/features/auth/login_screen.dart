@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/env.dart';
 import '../../core/ui/ui.dart';
 import '../../models/biometric_enrollment.dart';
 import '../../models/flat_row.dart';
@@ -562,7 +563,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         count: _societies.societies.length,
         onRetry: () => unawaited(_societies.reload()),
       ),
-      if (_societyId.isEmpty) ...[
+      if (Env.societySignupEnabled && _societyId.isEmpty) ...[
         const SizedBox(height: 8),
         RegisterSocietyCta(onTap: _openSignup),
         const SizedBox(height: 8),

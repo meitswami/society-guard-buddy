@@ -32,7 +32,7 @@ flowchart TB
     FCM[Firebase FCM]
     OS[OneSignal]
     WA[WhatsApp Graph API]
-    PP[PhonePe]
+    PP[Cashfree]
     FB[Firebase Auth OTP]
   end
 
