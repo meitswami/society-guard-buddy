@@ -30,6 +30,11 @@ abstract final class Env {
     return v.isNotEmpty ? v : 'https://evergreen-heights-society-guard-bud.vercel.app';
   }
 
+  /// Whether the app itself offers the paid society signup. Google Play and the App Store do not
+  /// allow selling it through an outside payment page, so store builds leave it to the website.
+  /// Turn on for builds shared outside the stores with `--dart-define=SOCIETY_SIGNUP=true`.
+  static const bool societySignupEnabled = bool.fromEnvironment('SOCIETY_SIGNUP');
+
   static bool get isConfigured => supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 
   static bool get isFirebaseConfigured =>
